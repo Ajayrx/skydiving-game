@@ -10,7 +10,8 @@ const STORAGE_MUTE = 'flare_muted_v1';
 const STORAGE_NAME = 'skydiving_player_name_v1';
 const STORAGE_PLAYER_ID = 'skydiving_player_id_v1';
 const STORAGE_TRIES = 'skydiving_tries_v1';
-const LEADERBOARD_API = '/api/leaderboard';
+const FIREBASE_DB_URL = 'https://skydive-dc0d3-default-rtdb.asia-southeast1.firebasedatabase.app';
+const LEADERBOARD_API = `${FIREBASE_DB_URL}/leaderboard.json`;
 
 // Easy-to-edit promo banner copy (hillside billboard beyond the runway)
 // Exact proportion requested: line 1 font = 20, line 2 font = 5 (4:1 ratio!)
@@ -394,7 +395,7 @@ async function detectNearestDropzone() {
 detectNearestDropzone();
 
 /* ============================================================
-   Global Live Leaderboard Client (Cloudflare D1 /api/leaderboard)
+   Global Live Leaderboard Client (Firebase RTDB REST API)
    Ranking rule: Highest Score -> LOWEST Tries -> Closest Distance
    localStorage is used ONLY for player name, id, tries & personal best.
    ============================================================ */
@@ -406,6 +407,91 @@ const leaderboard = {
   status: 'loading', // 'loading' | 'live' | 'error'
   errorMessage: '',
   pollTimer: 0,
+
+  // Highest score -> LOWEST tries -> Closest distance
+  compareEntries(a, b) {
+    if (b.score !== a.score) return b.score - a.score;
+    const at = Math.max(1, Number(a.tries) || 1);
+    const bt = Math.max(1, Number(b.tries) || 1);
+    if (at !== bt) return at - bt;
+    return (Number(a.distance) || 0) - (Number(b.distance) || 0);
+  },
+
+  // Aggregate raw Firebase records into unique skydivers, total attempts & perfect 1000s
+  processRecords(rawData) {
+    if (!rawData || typeof rawData !== 'object') {
+      return {
+        topEntries: [],
+        stats: { pilots: 0, attempts: 0, perfects: 0 },
+        myRank: null,
+        myEntry: null,
+      };
+    }
+
+    const records = Object.values(rawData).filter((r) => r && typeof r === 'object' && Number.isFinite(Number(r.score)));
+    const attempts = records.length;
+    const byPlayer = new Map();
+
+    for (const r of records) {
+      const cleanName = String(r.name || 'PILOT').trim().toUpperCase().slice(0, 16) || 'PILOT';
+      const key = r.id ? String(r.id) : `name:${cleanName}`;
+      const score = Math.round(clamp(Number(r.score) || 0, 0, 1000));
+      const distance = Number(Number(r.distance || 0).toFixed(1));
+      const speed = Number(Number(r.speed ?? r.sinkSpeed ?? 0).toFixed(1));
+      const recTries = Math.max(1, Math.round(Number(r.tries) || 1));
+      const country = typeof r.country === 'string' ? r.country.toUpperCase().slice(0, 2) : '';
+      const timestamp = Number(r.timestamp) || 0;
+
+      const normalized = {
+        id: key,
+        name: cleanName,
+        score,
+        distance,
+        speed,
+        tries: recTries,
+        country,
+        timestamp,
+        count: 1,
+      };
+
+      const prev = byPlayer.get(key);
+      if (!prev) {
+        byPlayer.set(key, normalized);
+      } else {
+        const nextCount = prev.count + 1;
+        const nextCountry = prev.country || country;
+        if (this.compareEntries(normalized, prev) < 0) {
+          byPlayer.set(key, {
+            ...normalized,
+            country: nextCountry,
+            count: nextCount,
+          });
+        } else {
+          prev.count = nextCount;
+          if (!prev.country && country) prev.country = country;
+        }
+      }
+    }
+
+    const allPlayers = Array.from(byPlayer.values());
+    const perfects = allPlayers.filter((p) => p.score >= 1000).length;
+    allPlayers.sort((a, b) => this.compareEntries(a, b));
+
+    const myIdx = allPlayers.findIndex((p) => p.id === playerId || (p.id === `name:${(playerName || '').toUpperCase()}`));
+    const myRank = myIdx >= 0 ? myIdx + 1 : null;
+    const myEntry = myIdx >= 0 ? allPlayers[myIdx] : null;
+
+    return {
+      topEntries: allPlayers.slice(0, 100),
+      stats: {
+        pilots: allPlayers.length,
+        attempts,
+        perfects,
+      },
+      myRank,
+      myEntry,
+    };
+  },
 
   updateTicketFooter() {
     const bestPart = bestScore > 0 ? `Your best: ${bestScore}` : 'No landing yet';
@@ -445,50 +531,35 @@ const leaderboard = {
     }
 
     try {
-      const res = await fetch(`${LEADERBOARD_API}?limit=100&playerId=${encodeURIComponent(playerId)}&_t=${Date.now()}`, {
+      const res = await fetch(`${LEADERBOARD_API}?_t=${Date.now()}`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
         cache: 'no-store',
       });
 
-      const ct = res.headers.get('content-type') || '';
       if (!res.ok) {
-        let serverMsg = '';
-        if (ct.includes('application/json')) {
-          try {
-            const errJson = await res.json();
-            serverMsg = errJson.error || '';
-          } catch {}
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('Firebase Database permission denied. Set Realtime Database read/write rules for /leaderboard.');
         }
-        throw new Error(serverMsg || (res.status === 503
-          ? 'Database binding (DB) is not configured on Cloudflare Pages yet.'
-          : res.status === 404
-            ? 'Leaderboard API endpoint (/api/leaderboard) is unavailable here.'
-            : `Server returned error ${res.status}.`));
+        throw new Error(`Firebase returned HTTP ${res.status}.`);
       }
 
-      if (!ct.includes('application/json')) {
-        throw new Error('Leaderboard API returned an unexpected response.');
-      }
-
-      const data = await res.json();
-      if (!Array.isArray(data.entries)) {
-        throw new Error('Leaderboard data format was invalid.');
-      }
+      const raw = await res.json();
+      const processed = this.processRecords(raw);
 
       this.status = 'live';
       this.errorMessage = '';
-      this.entries = data.entries;
-      this.stats = data.stats || { pilots: data.entries.length, attempts: 0, perfects: 0 };
-      this.myRank = Number.isFinite(data.myRank) ? data.myRank : null;
-      this.myEntry = data.myEntry || null;
+      this.entries = processed.topEntries;
+      this.stats = processed.stats;
+      this.myRank = processed.myRank;
+      this.myEntry = processed.myEntry;
       this.render();
       this.updateTicketFooter();
     } catch (err) {
       this.status = 'error';
       this.entries = [];
       this.stats = null;
-      this.errorMessage = (err && err.message) ? err.message : 'Unable to reach the live leaderboard server.';
+      this.errorMessage = (err && err.message) ? err.message : 'Unable to reach Firebase Realtime Database.';
       this.render();
       this.updateTicketFooter();
     }
@@ -498,7 +569,7 @@ const leaderboard = {
     const cleanName = (playerName || 'PILOT').trim().toUpperCase().slice(0, 16);
     const triesVal = Math.max(1, Math.round(triesAtLanding));
     const cleanDist = Number(distance.toFixed(1));
-    const cleanSink = Number(sinkSpeed.toFixed(1));
+    const cleanSpeed = Number(sinkSpeed.toFixed(1));
 
     try {
       const res = await fetch(LEADERBOARD_API, {
@@ -508,48 +579,27 @@ const leaderboard = {
           id: playerId,
           name: cleanName,
           score,
-          tries: triesVal,
           distance: cleanDist,
-          sinkSpeed: cleanSink,
+          speed: cleanSpeed,
+          tries: triesVal,
           country: detectedCountry || '',
+          timestamp: Date.now(),
         }),
       });
 
-      const ct = res.headers.get('content-type') || '';
       if (!res.ok) {
-        let serverMsg = '';
-        if (ct.includes('application/json')) {
-          try {
-            const errJson = await res.json();
-            serverMsg = errJson.error || '';
-          } catch {}
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('Firebase write denied. Enable write rules for /leaderboard.');
         }
-        throw new Error(serverMsg || `Could not save score (${res.status}).`);
+        throw new Error(`Could not save score (HTTP ${res.status}).`);
       }
 
-      if (!ct.includes('application/json')) {
-        throw new Error('Leaderboard API returned an unexpected response.');
-      }
-
-      const data = await res.json();
-      if (!Array.isArray(data.entries)) {
-        throw new Error('Invalid response from leaderboard server.');
-      }
-
-      this.status = 'live';
-      this.errorMessage = '';
-      this.entries = data.entries;
-      this.stats = data.stats || { pilots: data.entries.length, attempts: 0, perfects: 0 };
-      this.myRank = Number.isFinite(data.myRank) ? data.myRank : null;
-      this.myEntry = data.myEntry || null;
-      this.updateTicketFooter();
-      if (!lbOverlay.classList.contains('hidden')) {
-        this.render();
-      }
+      // Immediately refresh full live leaderboard & exact rank
+      await this.fetchBoard({ silent: true });
       return { ok: true, rank: this.myRank };
     } catch (err) {
       this.status = 'error';
-      this.errorMessage = (err && err.message) ? err.message : 'Unable to reach the live leaderboard server.';
+      this.errorMessage = (err && err.message) ? err.message : 'Unable to save score to Firebase.';
       this.updateTicketFooter();
       if (!lbOverlay.classList.contains('hidden')) {
         this.render();
