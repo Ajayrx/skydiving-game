@@ -1040,18 +1040,86 @@ kbd {
 }
 
 .lb-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.14em;
-  padding: 4px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   color: #cbd5e1;
 }
 
-.lb-mode-pill.global {
+.lb-mode-pill.live {
   background: rgba(16, 185, 129, 0.22);
   color: #6ee7b7;
+}
+
+.lb-mode-pill.live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+  animation: livePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.lb-mode-pill.offline {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+.lb-error-box {
+  padding: 36px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.lb-error-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fca5a5;
+}
+
+.lb-error-msg {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.68);
+  max-width: 320px;
+}
+
+.lb-retry-btn {
+  margin-top: 4px;
+  border: 1px solid rgba(252, 211, 77, 0.45);
+  background: rgba(252, 211, 77, 0.14);
+  color: var(--yellow-bright);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 8px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.lb-retry-btn:hover {
+  background: rgba(252, 211, 77, 0.24);
+}
+
+.icon-btn.is-muted {
+  color: #94a3b8;
+  opacity: 0.85;
 }
 
 .lb-close {

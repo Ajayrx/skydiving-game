@@ -26,6 +26,20 @@ function json(data, status = 200) {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Accept',
+    },
+  });
+}
+
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Accept',
     },
   });
 }
@@ -167,9 +181,12 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'Invalid landing speed' }, 400);
   }
 
+  const bodyCountry = typeof body.country === 'string' && body.country.trim().length === 2
+    ? body.country.trim().toUpperCase()
+    : '';
   const country = (request.cf && typeof request.cf.country === 'string' && request.cf.country.length === 2)
     ? request.cf.country.toUpperCase()
-    : '';
+    : bodyCountry;
 
   const prev = await env.DB.prepare(
     `SELECT score, tries, total_tries, distance FROM scores WHERE id = ?`

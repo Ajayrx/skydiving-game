@@ -9,7 +9,6 @@ const STORAGE_BEST = 'flare_best_score_v1';
 const STORAGE_MUTE = 'flare_muted_v1';
 const STORAGE_NAME = 'skydiving_player_name_v1';
 const STORAGE_PLAYER_ID = 'skydiving_player_id_v1';
-const STORAGE_LB = 'skydiving_leaderboard_v1';
 const STORAGE_TRIES = 'skydiving_tries_v1';
 const LEADERBOARD_API = '/api/leaderboard';
 
@@ -395,182 +394,168 @@ async function detectNearestDropzone() {
 detectNearestDropzone();
 
 /* ============================================================
-   Leaderboard Client (Top 100 + Exact Rank for 1,00,000+ Players)
+   Global Live Leaderboard Client (Cloudflare D1 /api/leaderboard)
    Ranking rule: Highest Score -> LOWEST Tries -> Closest Distance
-   Uses Cloudflare D1 (SQLite) in production via /api/leaderboard
-   with silent localStorage fallback when running static locally.
+   localStorage is used ONLY for player name, id, tries & personal best.
    ============================================================ */
 const leaderboard = {
   entries: [],
-  stats: { pilots: 0, attempts: 0, perfects: 0 },
+  stats: null,
   myRank: null,
   myEntry: null,
-  mode: 'local', // 'local' | 'global'
-  remoteChecked: false,
-  remoteAvailable: false,
-
-  loadLocal() {
-    try {
-      const raw = localStorage.getItem(STORAGE_LB);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  },
-
-  saveLocal(list) {
-    try {
-      localStorage.setItem(STORAGE_LB, JSON.stringify(list.slice(0, 100)));
-    } catch {}
-  },
-
-  // Highest score -> LOWEST tries -> Closest distance
-  compareEntries(a, b) {
-    if (b.score !== a.score) return b.score - a.score;
-    const at = Math.max(1, Number(a.tries) || 1);
-    const bt = Math.max(1, Number(b.tries) || 1);
-    if (at !== bt) return at - bt;
-    return (Number(a.distance) || 0) - (Number(b.distance) || 0);
-  },
-
-  sortAndTrim(list) {
-    return list.slice().sort((a, b) => this.compareEntries(a, b)).slice(0, 100);
-  },
-
-  isLocalStaticHost() {
-    const h = window.location.hostname;
-    return (h === 'localhost' || h === '127.0.0.1' || h === '') && !window.ENABLE_LOCAL_API;
-  },
-
-  computeLocalStats(list) {
-    const attempts = list.reduce((acc, item) => acc + (Number(item.totalTries || item.tries) || 1), 0);
-    const perfects = list.filter((item) => Number(item.score) >= 1000).length;
-    return { pilots: list.length, attempts, perfects };
-  },
+  status: 'loading', // 'loading' | 'live' | 'error'
+  errorMessage: '',
+  pollTimer: 0,
 
   updateTicketFooter() {
-    const s = this.stats;
     const bestPart = bestScore > 0 ? `Your best: ${bestScore}` : 'No landing yet';
-    ticketFooterEl.textContent = `${fmtNum(s.pilots)} ${s.pilots === 1 ? 'skydiver' : 'skydivers'} · ${fmtNum(s.attempts)} ${s.attempts === 1 ? 'jump' : 'jumps'} · ${bestPart}`;
+    if (this.status === 'live' && this.stats) {
+      const s = this.stats;
+      ticketFooterEl.textContent = `${fmtNum(s.pilots)} ${s.pilots === 1 ? 'skydiver' : 'skydivers'} · ${fmtNum(s.attempts)} ${s.attempts === 1 ? 'jump' : 'jumps'} · ${bestPart}`;
+    } else if (this.status === 'error') {
+      ticketFooterEl.textContent = `Live board offline · ${bestPart}`;
+    } else {
+      ticketFooterEl.textContent = `Loading live stats… · ${bestPart}`;
+    }
   },
 
-  async fetchBoard() {
-    if (!this.isLocalStaticHost() && (!this.remoteChecked || this.remoteAvailable)) {
-      this.remoteChecked = true;
-      try {
-        const res = await fetch(`${LEADERBOARD_API}?limit=100&playerId=${encodeURIComponent(playerId)}`, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-        });
-        if (res.ok) {
-          const ct = res.headers.get('content-type') || '';
-          if (ct.includes('application/json')) {
-            const data = await res.json();
-            if (Array.isArray(data.entries)) {
-              this.remoteAvailable = true;
-              this.mode = 'global';
-              this.entries = data.entries;
-              if (data.stats) this.stats = data.stats;
-              this.myRank = Number.isFinite(data.myRank) ? data.myRank : null;
-              this.myEntry = data.myEntry || null;
-              this.render();
-              this.updateTicketFooter();
-              return;
-            }
-          }
-        }
-      } catch {
-        // Silent fallback to local leaderboard
+  startPolling() {
+    this.stopPolling();
+    this.pollTimer = window.setInterval(() => {
+      if (!lbOverlay.classList.contains('hidden')) {
+        this.fetchBoard({ silent: true });
+      } else {
+        this.stopPolling();
       }
-      this.remoteAvailable = false;
+    }, 8000);
+  },
+
+  stopPolling() {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = 0;
+    }
+  },
+
+  async fetchBoard({ silent = false } = {}) {
+    if (!silent && this.status !== 'live') {
+      this.status = 'loading';
+      this.errorMessage = '';
+      this.render();
     }
 
-    const sorted = this.sortAndTrim(this.loadLocal());
-    this.mode = 'local';
-    this.entries = sorted;
-    this.stats = this.computeLocalStats(sorted);
-    const idx = sorted.findIndex((item) => item.id === playerId);
-    this.myRank = idx >= 0 ? idx + 1 : null;
-    this.myEntry = idx >= 0 ? sorted[idx] : null;
-    this.render();
-    this.updateTicketFooter();
+    try {
+      const res = await fetch(`${LEADERBOARD_API}?limit=100&playerId=${encodeURIComponent(playerId)}&_t=${Date.now()}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok) {
+        let serverMsg = '';
+        if (ct.includes('application/json')) {
+          try {
+            const errJson = await res.json();
+            serverMsg = errJson.error || '';
+          } catch {}
+        }
+        throw new Error(serverMsg || (res.status === 503
+          ? 'Database binding (DB) is not configured on Cloudflare Pages yet.'
+          : res.status === 404
+            ? 'Leaderboard API endpoint (/api/leaderboard) is unavailable here.'
+            : `Server returned error ${res.status}.`));
+      }
+
+      if (!ct.includes('application/json')) {
+        throw new Error('Leaderboard API returned an unexpected response.');
+      }
+
+      const data = await res.json();
+      if (!Array.isArray(data.entries)) {
+        throw new Error('Leaderboard data format was invalid.');
+      }
+
+      this.status = 'live';
+      this.errorMessage = '';
+      this.entries = data.entries;
+      this.stats = data.stats || { pilots: data.entries.length, attempts: 0, perfects: 0 };
+      this.myRank = Number.isFinite(data.myRank) ? data.myRank : null;
+      this.myEntry = data.myEntry || null;
+      this.render();
+      this.updateTicketFooter();
+    } catch (err) {
+      this.status = 'error';
+      this.entries = [];
+      this.stats = null;
+      this.errorMessage = (err && err.message) ? err.message : 'Unable to reach the live leaderboard server.';
+      this.render();
+      this.updateTicketFooter();
+    }
   },
 
   async submitScore(score, distance, sinkSpeed, triesAtLanding) {
     const cleanName = (playerName || 'PILOT').trim().toUpperCase().slice(0, 16);
     const triesVal = Math.max(1, Math.round(triesAtLanding));
-    const entry = {
-      id: playerId,
-      name: cleanName,
-      score,
-      tries: triesVal,
-      totalTries: triesVal,
-      distance: Number(distance.toFixed(1)),
-      sinkSpeed: Number(sinkSpeed.toFixed(1)),
-      country: detectedCountry || '',
-      updatedAt: Date.now(),
-    };
+    const cleanDist = Number(distance.toFixed(1));
+    const cleanSink = Number(sinkSpeed.toFixed(1));
 
-    // Always persist locally for instant offline access
-    const local = this.loadLocal();
-    const existingIdx = local.findIndex((item) => item.id === playerId);
-    if (existingIdx >= 0) {
-      const prev = local[existingIdx];
-      const isBetter = this.compareEntries(entry, prev) < 0;
-      if (isBetter) {
-        local[existingIdx] = entry;
-      } else {
-        local[existingIdx] = { ...prev, name: cleanName, totalTries: triesVal };
-      }
-    } else {
-      local.push(entry);
-    }
-    const sortedLocal = this.sortAndTrim(local);
-    this.saveLocal(sortedLocal);
+    try {
+      const res = await fetch(LEADERBOARD_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          id: playerId,
+          name: cleanName,
+          score,
+          tries: triesVal,
+          distance: cleanDist,
+          sinkSpeed: cleanSink,
+          country: detectedCountry || '',
+        }),
+      });
 
-    // Sync to global Cloudflare D1 API when deployed
-    if (!this.isLocalStaticHost() && (this.remoteAvailable || !this.remoteChecked)) {
-      try {
-        const res = await fetch(LEADERBOARD_API, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            id: playerId,
-            name: cleanName,
-            score,
-            tries: triesVal,
-            distance: entry.distance,
-            sinkSpeed: entry.sinkSpeed,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.entries)) {
-            this.remoteAvailable = true;
-            this.remoteChecked = true;
-            this.mode = 'global';
-            this.entries = data.entries;
-            if (data.stats) this.stats = data.stats;
-            this.myRank = Number.isFinite(data.myRank) ? data.myRank : null;
-            this.myEntry = data.myEntry || null;
-            this.updateTicketFooter();
-            return this.myRank;
-          }
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok) {
+        let serverMsg = '';
+        if (ct.includes('application/json')) {
+          try {
+            const errJson = await res.json();
+            serverMsg = errJson.error || '';
+          } catch {}
         }
-      } catch {
-        // Silent fallback
+        throw new Error(serverMsg || `Could not save score (${res.status}).`);
       }
-    }
 
-    this.mode = 'local';
-    this.entries = sortedLocal;
-    this.stats = this.computeLocalStats(sortedLocal);
-    const idx = sortedLocal.findIndex((item) => item.id === playerId);
-    this.myRank = idx >= 0 ? idx + 1 : null;
-    this.myEntry = idx >= 0 ? sortedLocal[idx] : null;
-    this.updateTicketFooter();
-    return this.myRank;
+      if (!ct.includes('application/json')) {
+        throw new Error('Leaderboard API returned an unexpected response.');
+      }
+
+      const data = await res.json();
+      if (!Array.isArray(data.entries)) {
+        throw new Error('Invalid response from leaderboard server.');
+      }
+
+      this.status = 'live';
+      this.errorMessage = '';
+      this.entries = data.entries;
+      this.stats = data.stats || { pilots: data.entries.length, attempts: 0, perfects: 0 };
+      this.myRank = Number.isFinite(data.myRank) ? data.myRank : null;
+      this.myEntry = data.myEntry || null;
+      this.updateTicketFooter();
+      if (!lbOverlay.classList.contains('hidden')) {
+        this.render();
+      }
+      return { ok: true, rank: this.myRank };
+    } catch (err) {
+      this.status = 'error';
+      this.errorMessage = (err && err.message) ? err.message : 'Unable to reach the live leaderboard server.';
+      this.updateTicketFooter();
+      if (!lbOverlay.classList.contains('hidden')) {
+        this.render();
+      }
+      return { ok: false, error: this.errorMessage };
+    }
   },
 
   countryToFlag(code) {
@@ -583,19 +568,68 @@ const leaderboard = {
   },
 
   render() {
-    const isGlobal = this.mode === 'global';
-    lbModePill.textContent = isGlobal ? 'GLOBAL · TOP 100' : 'LOCAL · TOP 100';
-    lbModePill.classList.toggle('global', isGlobal);
+    lbModePill.classList.remove('live', 'offline');
+    if (this.status === 'live') {
+      lbModePill.textContent = 'LIVE • TOP 100';
+      lbModePill.classList.add('live');
+    } else if (this.status === 'error') {
+      lbModePill.textContent = 'OFFLINE';
+      lbModePill.classList.add('offline');
+    } else {
+      lbModePill.textContent = 'SYNCING…';
+    }
 
-    lbStatPilots.textContent = fmtNum(this.stats.pilots);
-    lbStatAttempts.textContent = fmtNum(this.stats.attempts);
-    lbStatPerfect.textContent = fmtNum(this.stats.perfects);
+    if (this.status === 'live' && this.stats) {
+      lbStatPilots.textContent = fmtNum(this.stats.pilots);
+      lbStatAttempts.textContent = fmtNum(this.stats.attempts);
+      lbStatPerfect.textContent = fmtNum(this.stats.perfects);
+    } else {
+      lbStatPilots.textContent = '—';
+      lbStatAttempts.textContent = '—';
+      lbStatPerfect.textContent = '—';
+    }
 
     lbList.innerHTML = '';
+
+    if (this.status === 'loading') {
+      const loading = document.createElement('div');
+      loading.className = 'lb-empty';
+      loading.textContent = 'Fetching live global rankings…';
+      lbList.appendChild(loading);
+      lbMyRankNum.textContent = '#—';
+      lbPlayerNote.textContent = playerName ? `Syncing ${playerName}…` : 'Connecting…';
+      return;
+    }
+
+    if (this.status === 'error') {
+      const box = document.createElement('div');
+      box.className = 'lb-error-box';
+
+      const title = document.createElement('div');
+      title.className = 'lb-error-title';
+      title.textContent = 'Live Leaderboard Unavailable';
+
+      const msg = document.createElement('div');
+      msg.className = 'lb-error-msg';
+      msg.textContent = this.errorMessage || 'Could not connect to the shared leaderboard database. Please check your connection and try again.';
+
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'lb-retry-btn';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', () => this.fetchBoard());
+
+      box.append(title, msg, retry);
+      lbList.appendChild(box);
+      lbMyRankNum.textContent = '#—';
+      lbPlayerNote.textContent = bestScore > 0 ? `Your local best: ${bestScore} pts` : 'Waiting for connection';
+      return;
+    }
+
     if (!this.entries.length) {
       const empty = document.createElement('div');
       empty.className = 'lb-empty';
-      empty.textContent = 'No landings yet. Jump and nail the cross to claim #1!';
+      empty.textContent = 'No live landings yet. Jump and nail the cross to claim #1!';
       lbList.appendChild(empty);
       lbMyRankNum.textContent = '#—';
       lbPlayerNote.textContent = playerName ? `Flying as ${playerName}` : 'Enter your name to rank';
@@ -658,10 +692,12 @@ function openLeaderboard() {
   lbOverlay.classList.remove('hidden');
   leaderboard.render();
   leaderboard.fetchBoard();
+  leaderboard.startPolling();
 }
 
 function closeLeaderboard() {
   lbOverlay.classList.add('hidden');
+  leaderboard.stopPolling();
 }
 
 function validateAndStartFlight() {
@@ -692,21 +728,33 @@ function updateBestDisplay() {
 function updateMuteIcons() {
   iconSoundOn.classList.toggle('hidden', isMuted);
   iconSoundOff.classList.toggle('hidden', !isMuted);
+  btnMute.classList.toggle('is-muted', isMuted);
+  btnMute.setAttribute('aria-label', isMuted ? 'Unmute sound' : 'Mute sound');
+  btnMute.setAttribute('title', isMuted ? 'Unmute sound' : 'Mute sound');
 }
 
 updateBestDisplay();
 updateMuteIcons();
 
 /* ============================================================
-   Procedural Web Audio (Wind rush + flare whoosh + landing)
+   Louder Mobile-Friendly Web Audio Engine
+   Master Gain (1.85x) -> DynamicsCompressor -> Destination
+   Clearly audible even at 50% phone speaker volume on iOS & Android.
    ============================================================ */
+const MASTER_AUDIO_GAIN = 1.85;
+
 class FlightAudio {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
+    this.compressor = null;
+    this.noiseBuffer = null;
     this.windGain = null;
     this.windFilter = null;
-    this.masterGain = null;
+    this.rumbleGain = null;
+    this.rumbleFilter = null;
     this.ready = false;
+    this.wasFlaring = false;
   }
 
   unlock() {
@@ -714,91 +762,232 @@ class FlightAudio {
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      this.playSilentTick();
       return;
     }
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = isMuted ? 0 : 1;
-      this.masterGain.connect(this.ctx.destination);
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
 
-      // Continuous soft pink-ish wind noise loop
-      const bufferSize = this.ctx.sampleRate * 2;
-      const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-      const data = noiseBuffer.getChannelData(0);
+      // Dynamics compressor acts as a clean loudness maximizer / limiter for phone speakers
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -14;
+      this.compressor.knee.value = 12;
+      this.compressor.ratio.value = 6;
+      this.compressor.attack.value = 0.004;
+      this.compressor.release.value = 0.14;
+      this.compressor.connect(this.ctx.destination);
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = isMuted ? 0 : MASTER_AUDIO_GAIN;
+      this.masterGain.connect(this.compressor);
+
+      // Rich reusable pink-ish noise buffer (2.5 s)
+      const bufferSize = Math.floor(this.ctx.sampleRate * 2.5);
+      this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0;
       for (let i = 0; i < bufferSize; i++) {
         const white = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + white * 0.029;
-        b1 = 0.985 * b1 + white * 0.032;
-        b2 = 0.950 * b2 + white * 0.048;
-        data[i] = (b0 + b1 + b2 + white * 0.12) * 0.65;
+        b0 = 0.997 * b0 + white * 0.032;
+        b1 = 0.985 * b1 + white * 0.038;
+        b2 = 0.950 * b2 + white * 0.058;
+        data[i] = clamp((b0 + b1 + b2 + white * 0.24) * 0.85, -1, 1);
       }
 
-      const noise = this.ctx.createBufferSource();
-      noise.buffer = noiseBuffer;
-      noise.loop = true;
+      // Layer 1: crisp mid-frequency wind rush (cuts through tiny mobile speakers)
+      const windSrc = this.ctx.createBufferSource();
+      windSrc.buffer = this.noiseBuffer;
+      windSrc.loop = true;
 
       this.windFilter = this.ctx.createBiquadFilter();
       this.windFilter.type = 'bandpass';
-      this.windFilter.frequency.value = 340;
-      this.windFilter.Q.value = 0.7;
+      this.windFilter.frequency.value = 520;
+      this.windFilter.Q.value = 0.65;
 
       this.windGain = this.ctx.createGain();
-      this.windGain.gain.value = 0.0;
+      this.windGain.gain.value = 0;
 
-      noise.connect(this.windFilter);
+      windSrc.connect(this.windFilter);
       this.windFilter.connect(this.windGain);
       this.windGain.connect(this.masterGain);
-      noise.start();
+      windSrc.start();
+
+      // Layer 2: warm lower canopy airflow rumble
+      const rumbleSrc = this.ctx.createBufferSource();
+      rumbleSrc.buffer = this.noiseBuffer;
+      rumbleSrc.loop = true;
+
+      this.rumbleFilter = this.ctx.createBiquadFilter();
+      this.rumbleFilter.type = 'lowpass';
+      this.rumbleFilter.frequency.value = 260;
+
+      this.rumbleGain = this.ctx.createGain();
+      this.rumbleGain.gain.value = 0;
+
+      rumbleSrc.connect(this.rumbleFilter);
+      this.rumbleFilter.connect(this.rumbleGain);
+      this.rumbleGain.connect(this.masterGain);
+      rumbleSrc.start();
 
       this.ready = true;
+      this.playSilentTick();
     } catch {
-      // gracefully ignore audio failures
+      // gracefully ignore unsupported audio environments
     }
+  }
+
+  // 1-sample silent tick forces iOS Safari to unlock hardware audio playback immediately
+  playSilentTick() {
+    if (!this.ctx) return;
+    try {
+      const buf = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.ctx.destination);
+      src.start(0);
+    } catch {}
   }
 
   setMuted(muted) {
     if (!this.ready || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    this.masterGain.gain.setTargetAtTime(muted ? 0 : 1, now, 0.04);
+    this.masterGain.gain.setTargetAtTime(muted ? 0 : MASTER_AUDIO_GAIN, now, 0.03);
   }
 
   updateWind(speed, flaring, active) {
     if (!this.ready || !this.windGain) return;
     const now = this.ctx.currentTime;
     if (!active) {
-      this.windGain.gain.setTargetAtTime(0, now, 0.12);
+      this.windGain.gain.setTargetAtTime(0, now, 0.1);
+      this.rumbleGain.gain.setTargetAtTime(0, now, 0.1);
+      this.wasFlaring = false;
       return;
     }
+
+    // Trigger crisp flare canopy whoosh on the leading edge of flaring
+    if (flaring && !this.wasFlaring) {
+      this.playFlare();
+    }
+    this.wasFlaring = flaring;
+
     const norm = clamp((speed - 6) / 19, 0, 1);
-    const flareBoost = flaring ? 0.035 : 0;
-    const targetGain = 0.035 + norm * 0.11 + flareBoost;
-    const targetFreq = 220 + norm * 620 + (flaring ? 110 : 0);
-    this.windGain.gain.setTargetAtTime(targetGain, now, 0.08);
-    this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
+    const windVol = 0.20 + norm * 0.30 + (flaring ? 0.10 : 0);
+    const windFreq = 360 + norm * 780 + (flaring ? 220 : 0);
+    const rumbleVol = 0.18 + norm * 0.22;
+
+    this.windGain.gain.setTargetAtTime(windVol, now, 0.07);
+    this.windFilter.frequency.setTargetAtTime(windFreq, now, 0.07);
+    this.rumbleGain.gain.setTargetAtTime(rumbleVol, now, 0.08);
+    this.rumbleFilter.frequency.setTargetAtTime(220 + norm * 180, now, 0.08);
+  }
+
+  // Crisp parachute deploy pop + rushing canopy inflation whoosh!
+  playDeploy() {
+    if (!this.ready || isMuted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    // Air rush inflation
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.9;
+    filter.frequency.setValueAtTime(240, now);
+    filter.frequency.exponentialRampToValueAtTime(1100, now + 0.14);
+    filter.frequency.exponentialRampToValueAtTime(340, now + 0.52);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.58, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.58);
+
+    // Subtle fabric snap/pop
+    const popOsc = this.ctx.createOscillator();
+    const popGain = this.ctx.createGain();
+    popOsc.type = 'triangle';
+    popOsc.frequency.setValueAtTime(185, now + 0.02);
+    popOsc.frequency.exponentialRampToValueAtTime(62, now + 0.16);
+    popGain.gain.setValueAtTime(0.45, now + 0.02);
+    popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    popOsc.connect(popGain);
+    popGain.connect(this.masterGain);
+    popOsc.start(now + 0.02);
+    popOsc.stop(now + 0.2);
+  }
+
+  // Distinct crisp whoosh burst when pulling the flare brakes
+  playFlare() {
+    if (!this.ready || isMuted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.1;
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(980, now + 0.12);
+    filter.frequency.exponentialRampToValueAtTime(360, now + 0.34);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.42, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.38);
   }
 
   playLanding(score, isHardCrash) {
     if (!this.ready || isMuted) return;
     const now = this.ctx.currentTime;
 
-    // Soft/hard touchdown thud
+    // Punchy touchdown thud (audible on mobile speakers!)
     const thudOsc = this.ctx.createOscillator();
     const thudGain = this.ctx.createGain();
     thudOsc.type = 'triangle';
-    thudOsc.frequency.setValueAtTime(isHardCrash ? 115 : 92, now);
-    thudOsc.frequency.exponentialRampToValueAtTime(34, now + (isHardCrash ? 0.28 : 0.16));
-    thudGain.gain.setValueAtTime(isHardCrash ? 0.42 : 0.18, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.001, now + (isHardCrash ? 0.32 : 0.19));
+    thudOsc.frequency.setValueAtTime(isHardCrash ? 140 : 122, now);
+    thudOsc.frequency.exponentialRampToValueAtTime(44, now + (isHardCrash ? 0.3 : 0.18));
+    thudGain.gain.setValueAtTime(isHardCrash ? 0.85 : 0.56, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + (isHardCrash ? 0.34 : 0.22));
     thudOsc.connect(thudGain);
     thudGain.connect(this.masterGain);
     thudOsc.start(now);
-    thudOsc.stop(now + 0.35);
+    thudOsc.stop(now + 0.36);
 
-    // Reward chime
+    // Crisp turf/pad crunch burst
+    if (this.noiseBuffer) {
+      const crunch = this.ctx.createBufferSource();
+      crunch.buffer = this.noiseBuffer;
+      const cf = this.ctx.createBiquadFilter();
+      cf.type = 'bandpass';
+      cf.frequency.value = isHardCrash ? 620 : 880;
+      cf.Q.value = 0.8;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(isHardCrash ? 0.65 : 0.36, now);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + (isHardCrash ? 0.26 : 0.14));
+      crunch.connect(cf);
+      cf.connect(cg);
+      cg.connect(this.masterGain);
+      crunch.start(now);
+      crunch.stop(now + 0.28);
+    }
+
+    // Bright reward chime audible at 50% phone volume
     if (!isHardCrash && score >= 400) {
       const notes = score >= 900 ? [523.25, 659.25, 783.99, 1046.5]
         : score >= 700 ? [440, 554.37, 659.25]
@@ -806,11 +995,11 @@ class FlightAudio {
       notes.forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        const t = now + 0.06 + i * 0.075;
+        osc.type = 'triangle';
+        const t = now + 0.05 + i * 0.075;
         osc.frequency.setValueAtTime(freq, t);
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.09, t + 0.025);
+        gain.gain.linearRampToValueAtTime(0.26, t + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
         osc.connect(gain);
         gain.connect(this.masterGain);
@@ -821,19 +1010,32 @@ class FlightAudio {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(160, now + 0.02);
-      osc.frequency.exponentialRampToValueAtTime(55, now + 0.3);
-      gain.gain.setValueAtTime(0.08, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.frequency.setValueAtTime(195, now + 0.02);
+      osc.frequency.exponentialRampToValueAtTime(64, now + 0.32);
+      gain.gain.setValueAtTime(0.24, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
       osc.connect(gain);
       gain.connect(this.masterGain);
       osc.start(now + 0.02);
-      osc.stop(now + 0.35);
+      osc.stop(now + 0.36);
     }
   }
 }
 
 const audio = new FlightAudio();
+
+// Unlock & resume Web Audio reliably on the very first interaction (iOS Safari + Android Chrome)
+const unlockAudioOnce = () => {
+  audio.unlock();
+};
+['touchstart', 'pointerdown', 'click', 'keydown'].forEach((evt) => {
+  document.addEventListener(evt, unlockAudioOnce, { capture: true, passive: true });
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && audio.ready && audio.ctx && audio.ctx.state === 'suspended') {
+    audio.ctx.resume().catch(() => {});
+  }
+});
 
 /* ============================================================
    Utilities
@@ -2137,6 +2339,8 @@ function resetFlight(toMode = 'flying') {
     saveTotalTries(totalTries);
     updateTicketHeader();
     if (hudTry) hudTry.textContent = `TRY ${totalTries}`;
+    audio.unlock();
+    audio.playDeploy();
   }
 
   const offsetX = toMode === 'title' ? 0 : (Math.random() - 0.5) * 34;
@@ -2523,10 +2727,13 @@ function handleTouchdown(terrainH) {
   resultSpeed.textContent = `${sinkSpeed.toFixed(1)} m/s`;
   resultAirspeed.textContent = `${gSpeed.toFixed(1)} m/s ground`;
   resultTries.textContent = String(Math.max(1, totalTries));
-  resultRankSub.textContent = leaderboard.myRank ? `Rank #${fmtNum(leaderboard.myRank)}` : `Best: ${bestScore}`;
-  rankPromise.then((r) => {
-    if (r && state.mode === 'landed') {
-      resultRankSub.textContent = `Rank #${fmtNum(r)}`;
+  resultRankSub.textContent = 'Saving…';
+  rankPromise.then((res) => {
+    if (state.mode !== 'landed') return;
+    if (res && res.ok && res.rank) {
+      resultRankSub.textContent = `Live Rank #${fmtNum(res.rank)}`;
+    } else {
+      resultRankSub.textContent = `Offline · Best ${bestScore}`;
     }
   });
 
