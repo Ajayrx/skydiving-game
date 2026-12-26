@@ -690,10 +690,11 @@ const leaderboard = {
       const rank = idx + 1;
       const isMe = item.id === playerId;
       const row = document.createElement('div');
-      row.className = `lb-row${isMe ? ' me' : ''}`;
+      const topClass = rank <= 3 ? ` top-${rank}` : '';
+      row.className = `lb-row${topClass}${isMe ? ' me' : ''}`;
 
       const rankEl = document.createElement('span');
-      rankEl.className = 'lb-rank';
+      rankEl.className = `lb-rank${topClass}`;
       rankEl.textContent = String(rank);
 
       const nameWrap = document.createElement('span');
@@ -709,6 +710,7 @@ const leaderboard = {
         pill.appendChild(flagEl);
       }
       const nameText = document.createElement('span');
+      nameText.className = 'lb-name-text';
       nameText.textContent = (item.name || 'PILOT').toUpperCase();
       pill.appendChild(nameText);
       nameWrap.appendChild(pill);
@@ -716,7 +718,7 @@ const leaderboard = {
       const triesNum = Math.max(1, Number(item.tries) || 1);
       const metaEl = document.createElement('span');
       metaEl.className = 'lb-meta';
-      metaEl.textContent = `${triesNum} ${triesNum === 1 ? 'try' : 'tries'}, ${Number(item.distance).toFixed(1)}m`;
+      metaEl.textContent = `${triesNum} ${triesNum === 1 ? 'try' : 'tries'} · ${Number(item.distance).toFixed(1)}m`;
 
       const scoreEl = document.createElement('span');
       scoreEl.className = 'lb-score';

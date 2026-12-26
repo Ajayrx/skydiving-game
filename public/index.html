@@ -22,8 +22,8 @@
   <!-- In-Flight Minimal Mobile-First HUD -->
   <div id="hud" class="hud hidden" aria-live="polite">
     <div class="hud-top">
-      <!-- Flight Telemetry -->
-      <div class="hud-group hud-telemetry">
+      <!-- Flight Telemetry (Row 1 on mobile: ALT | SPD | SINK | WIND) -->
+      <div class="hud-telemetry">
         <div class="hud-chip">
           <span class="chip-label">ALT</span>
           <span class="chip-value"><span id="hud-alt">110</span><small>m</small></span>
@@ -36,20 +36,6 @@
           <span class="chip-label">SINK</span>
           <span class="chip-value" id="hud-vsi-wrap"><span id="hud-vsi">-4.7</span><small>m/s</small></span>
         </div>
-      </div>
-
-      <!-- Target Distance + Try Badge -->
-      <div class="hud-center-wrap">
-        <div class="hud-chip hud-target">
-          <span class="target-dot" aria-hidden="true"></span>
-          <span class="chip-label">CROSS</span>
-          <span class="chip-value"><span id="hud-dist">335</span><small>m</small></span>
-        </div>
-        <div class="hud-try-pill" id="hud-try">TRY 1</div>
-      </div>
-
-      <!-- Wind Compass + Actions -->
-      <div class="hud-group hud-right">
         <div class="hud-chip hud-wind" title="Wind drift direction relative to your heading">
           <div class="wind-dial">
             <svg id="wind-arrow" viewBox="0 0 24 24" aria-hidden="true">
@@ -61,6 +47,20 @@
             <span class="chip-value"><span id="hud-wind-spd">2.4</span><small>m/s</small></span>
           </div>
         </div>
+      </div>
+
+      <!-- Target Distance + Try Badge (Row 2 left/center on mobile) -->
+      <div class="hud-center-wrap">
+        <div class="hud-chip hud-target">
+          <span class="target-dot" aria-hidden="true"></span>
+          <span class="chip-label">CROSS</span>
+          <span class="chip-value"><span id="hud-dist">335</span><small>m</small></span>
+        </div>
+        <div class="hud-try-pill" id="hud-try">TRY 1</div>
+      </div>
+
+      <!-- Action Buttons (Row 2 right on mobile: never clipped!) -->
+      <div class="hud-actions">
 
         <button id="btn-leaderboard-hud" class="icon-btn" type="button" aria-label="Leaderboard" title="Leaderboard (L)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -306,13 +306,21 @@
     </div>
   </div>
 
-  <!-- Dark Translucent Top 100 Leaderboard (Matching Reference Style!) -->
+  <!-- Airport Departure / Dropzone Flight Board Top 100 Leaderboard -->
   <div id="leaderboard-overlay" class="overlay overlay-lb hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title">
     <div class="lb-card">
       <div class="lb-header">
-        <div class="lb-title-row">
-          <h2 id="lb-title">Skydiving</h2>
-          <span id="lb-mode-pill" class="lb-mode-pill">LIVE • TOP 100</span>
+        <div class="lb-title-stack">
+          <span class="lb-eyebrow">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" />
+            </svg>
+            SKYDIVING · DEPARTURES &amp; LANDINGS
+          </span>
+          <div class="lb-title-row">
+            <h2 id="lb-title">DROPZONE BOARD</h2>
+            <span id="lb-mode-pill" class="lb-mode-pill">LIVE • TOP 100</span>
+          </div>
         </div>
         <button id="btn-lb-close" class="lb-close" type="button" aria-label="Close leaderboard">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -322,25 +330,33 @@
         </button>
       </div>
 
-      <!-- Golden Aggregate Stats Row -->
+      <!-- Amber Split-Flap Flight Status Counters -->
       <div class="lb-agg-stats">
         <div class="lb-agg-item">
           <span id="lb-stat-pilots" class="lb-agg-val">0</span>
-          <span class="lb-agg-lbl">skydivers</span>
+          <span class="lb-agg-lbl">SKYDIVERS</span>
         </div>
         <div class="lb-agg-item">
           <span id="lb-stat-attempts" class="lb-agg-val">0</span>
-          <span class="lb-agg-lbl">attempts</span>
+          <span class="lb-agg-lbl">ATTEMPTS</span>
         </div>
         <div class="lb-agg-item">
           <span id="lb-stat-perfect" class="lb-agg-val">0</span>
-          <span class="lb-agg-lbl">perfect 1000s</span>
+          <span class="lb-agg-lbl">PERFECT 1000s</span>
         </div>
+      </div>
+
+      <!-- Airport Departure Column Header Bar -->
+      <div class="lb-col-head" aria-hidden="true">
+        <span>POS</span>
+        <span>PILOT</span>
+        <span class="col-log">LOG</span>
+        <span class="col-score">SCORE</span>
       </div>
 
       <div class="lb-list" id="lb-list"></div>
 
-      <!-- Pinned Player Rank Bar (works even if ranked #14,820 out of 1,00,000!) -->
+      <!-- Boarding-Pass Stub Bottom Bar -->
       <div class="lb-footer">
         <div class="lb-my-rank" id="lb-my-rank">
           <span class="lb-rank-num" id="lb-my-rank-num">#—</span>
