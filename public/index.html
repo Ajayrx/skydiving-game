@@ -49,13 +49,14 @@
         </div>
       </div>
 
-      <!-- Target Distance + Try Badge (Row 2 left/center on mobile) -->
+      <!-- Target Distance + Dive Timer + Try Badge (Row 2 left/center on mobile) -->
       <div class="hud-center-wrap">
         <div class="hud-chip hud-target">
           <span class="target-dot" aria-hidden="true"></span>
           <span class="chip-label">CROSS</span>
           <span class="chip-value"><span id="hud-dist">335</span><small>m</small></span>
         </div>
+        <div class="hud-timer-pill" id="hud-timer" title="Dive timer">0.0s</div>
         <div class="hud-try-pill" id="hud-try">TRY 1</div>
       </div>
 
@@ -199,7 +200,7 @@
           </div>
           <div class="manifest-item manifest-accent">
             <span class="manifest-lbl">TIE-BREAK</span>
-            <span class="manifest-val">LOW TRIES</span>
+            <span class="manifest-val">DIST · TIME</span>
           </div>
         </div>
 
@@ -299,7 +300,11 @@
       <div class="result-stats">
         <div class="stat-box">
           <span class="stat-label">DISTANCE</span>
-          <span id="result-dist" class="stat-val">0.0 m</span>
+          <span id="result-dist" class="stat-val">0.00 m</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">DIVE TIME</span>
+          <span id="result-time" class="stat-val">0.0 s</span>
         </div>
         <div class="stat-box">
           <span class="stat-label">SINK SPD</span>

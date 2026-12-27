@@ -197,6 +197,7 @@ const hudSpd = document.getElementById('hud-spd');
 const hudVsi = document.getElementById('hud-vsi');
 const hudVsiWrap = document.getElementById('hud-vsi-wrap');
 const hudDist = document.getElementById('hud-dist');
+const hudTimer = document.getElementById('hud-timer');
 const hudTry = document.getElementById('hud-try');
 const hudWindSpd = document.getElementById('hud-wind-spd');
 const windArrowEl = document.getElementById('wind-arrow');
@@ -230,6 +231,7 @@ const newBestBadge = document.getElementById('new-best-badge');
 const resultScore = document.getElementById('result-score');
 const resultBreakdown = document.getElementById('result-breakdown');
 const resultDist = document.getElementById('result-dist');
+const resultTime = document.getElementById('result-time');
 const resultSpeed = document.getElementById('result-speed');
 const resultAirspeed = document.getElementById('result-airspeed');
 const resultTries = document.getElementById('result-tries');
@@ -265,11 +267,16 @@ const btnChangeName = document.getElementById('btn-change-name');
    ============================================================ */
 function loadBestScore() {
   try {
-    const val = parseInt(localStorage.getItem(STORAGE_BEST) || '0', 10);
-    return Number.isFinite(val) && val > 0 ? val : 0;
+    const val = parseFloat(localStorage.getItem(STORAGE_BEST) || '0');
+    return Number.isFinite(val) && val > 0 ? Math.round(val * 10) / 10 : 0;
   } catch {
     return 0;
   }
+}
+
+function formatScore(val) {
+  const n = Math.round((Number(val) || 0) * 10) / 10;
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
 function saveBestScore(score) {
@@ -589,13 +596,15 @@ const leaderboard = {
   errorMessage: '',
   pollTimer: 0,
 
-  // Highest score -> LOWEST tries -> Closest distance
+  // 1. Highest score -> 2. Closest distance -> 3. Fastest time -> 4. Fewest tries
   compareEntries(a, b) {
     if (b.score !== a.score) return b.score - a.score;
-    const at = Math.max(1, Number(a.tries) || 1);
-    const bt = Math.max(1, Number(b.tries) || 1);
-    if (at !== bt) return at - bt;
-    return (Number(a.distance) || 0) - (Number(b.distance) || 0);
+    const distDiff = (Number(a.distance) || 0) - (Number(b.distance) || 0);
+    if (Math.abs(distDiff) > 0.001) return distDiff;
+    const aTime = a.time !== null && Number.isFinite(a.time) ? a.time : 999.9;
+    const bTime = b.time !== null && Number.isFinite(b.time) ? b.time : 999.9;
+    if (Math.abs(aTime - bTime) > 0.01) return aTime - bTime;
+    return Math.max(1, Number(a.tries) || 1) - Math.max(1, Number(b.tries) || 1);
   },
 
   // Aggregate raw Firebase records into unique skydivers, total attempts & perfect 1000s (single global board)
@@ -616,11 +625,14 @@ const leaderboard = {
     for (const r of records) {
       const cleanName = String(r.name || 'PILOT').trim().toUpperCase().slice(0, 16) || 'PILOT';
       const key = r.id ? String(r.id) : `name:${cleanName}`;
+      const hasTime = r.time !== undefined && r.time !== null && Number.isFinite(Number(r.time));
+      const parsedTime = hasTime ? Math.max(0, Number(Number(r.time).toFixed(1))) : null;
       const normalized = {
         id: key,
         name: cleanName,
-        score: Math.round(clamp(Number(r.score) || 0, 0, 1000)),
-        distance: Number(Number(r.distance || 0).toFixed(1)),
+        score: Math.round(clamp(Number(r.score) || 0, 0, 1000) * 10) / 10,
+        distance: Number(Number(r.distance || 0).toFixed(2)),
+        time: parsedTime,
         speed: Number(Number(r.speed ?? r.sinkSpeed ?? 0).toFixed(1)),
         tries: Math.max(1, Math.round(Number(r.tries) || 1)),
         country: typeof r.country === 'string' ? r.country.toUpperCase().slice(0, 2) : '',
@@ -730,10 +742,11 @@ const leaderboard = {
     }
   },
 
-  async submitScore(score, distance, sinkSpeed, triesAtLanding) {
+  async submitScore(score, distance, sinkSpeed, diveTime, triesAtLanding) {
     const cleanName = (playerName || 'PILOT').trim().toUpperCase().slice(0, 16);
     const triesVal = Math.max(1, Math.round(triesAtLanding));
-    const cleanDist = Number(distance.toFixed(1));
+    const cleanDist = Number(distance.toFixed(2));
+    const cleanTime = Number(Math.max(0, diveTime).toFixed(1));
     const cleanSpeed = Number(sinkSpeed.toFixed(1));
 
     try {
@@ -745,6 +758,7 @@ const leaderboard = {
           name: cleanName,
           score,
           distance: cleanDist,
+          time: cleanTime,
           speed: cleanSpeed,
           tries: triesVal,
           country: detectedCountry || '',
@@ -881,13 +895,15 @@ const leaderboard = {
       nameWrap.appendChild(pill);
 
       const triesNum = Math.max(1, Number(item.tries) || 1);
+      const timeStr = item.time !== null && Number.isFinite(item.time) ? `${item.time.toFixed(1)}s` : '—';
+      const distStr = `${Number(item.distance).toFixed(2)}m`;
       const metaEl = document.createElement('span');
       metaEl.className = 'lb-meta';
-      metaEl.textContent = `${triesNum} ${triesNum === 1 ? 'try' : 'tries'} · ${Number(item.distance).toFixed(1)}m`;
+      metaEl.textContent = `${timeStr} · ${distStr} · ${triesNum} ${triesNum === 1 ? 'try' : 'tries'}`;
 
       const scoreEl = document.createElement('span');
       scoreEl.className = 'lb-score';
-      scoreEl.textContent = String(item.score);
+      scoreEl.textContent = formatScore(item.score);
 
       row.append(rankEl, nameWrap, metaEl, scoreEl);
       lbList.appendChild(row);
@@ -897,7 +913,8 @@ const leaderboard = {
     if (this.myRank && this.myEntry) {
       lbMyRankNum.textContent = `#${fmtNum(this.myRank)}`;
       const mt = Math.max(1, Number(this.myEntry.tries) || 1);
-      lbPlayerNote.textContent = `${this.myEntry.name} · ${mt} ${mt === 1 ? 'try' : 'tries'} · ${this.myEntry.score} pts`;
+      const mTime = this.myEntry.time !== null && Number.isFinite(this.myEntry.time) ? `${this.myEntry.time.toFixed(1)}s · ` : '';
+      lbPlayerNote.textContent = `${this.myEntry.name} · ${mTime}${Number(this.myEntry.distance).toFixed(2)}m · ${mt} ${mt === 1 ? 'try' : 'tries'} · ${formatScore(this.myEntry.score)} pts`;
     } else {
       lbMyRankNum.textContent = '#—';
       lbPlayerNote.textContent = playerName ? `Flying as ${playerName} · jump to rank` : 'Jump to claim your rank';
@@ -2862,6 +2879,7 @@ const state = {
   windAngle: 0,
   flareEnergy: 0, // tracks temporary dynamic flare float
   flareTime: 0,
+  diveTime: 0,
   time: 0,
   camPos: new THREE.Vector3(0, START_ALT + 10, START_Z + 18),
   camLook: new THREE.Vector3(0, START_ALT - 5, START_Z - 35),
@@ -2911,6 +2929,7 @@ function resetFlight(toMode = 'flying') {
   state.groundSpeed = TRIM_SPEED;
   state.flareEnergy = 0;
   state.flareTime = 0;
+  state.diveTime = 0;
   state.shakeTimer = 0;
   state.shakeStrength = 0;
   state.landedTimer = 0;
@@ -3220,13 +3239,13 @@ mapCards.forEach((btn) => {
    Scoring & Landing Resolution
    ============================================================ */
 function computeScore(distance, sinkSpeed) {
-  // 1. Accuracy base score (0 .. 1000), dead center = 1000
+  // 1. Decimal-precision accuracy (0 .. 1000); flat 1000 only inside a tight 0.20m bullseye!
   let accuracy = 0;
-  if (distance <= 0.65) {
+  if (distance <= 0.20) {
     accuracy = 1000;
   } else if (distance < TARGET_RADIUS) {
-    const t = (distance - 0.65) / (TARGET_RADIUS - 0.65);
-    accuracy = Math.round(1000 * Math.pow(Math.max(0, 1 - t), 1.28));
+    const t = (distance - 0.20) / (TARGET_RADIUS - 0.20);
+    accuracy = Math.round(10000 * Math.pow(Math.max(0, 1 - t), 1.32)) / 10;
   }
 
   // 2. Soft-landing bonus / hard-crash penalty
@@ -3252,7 +3271,7 @@ function computeScore(distance, sinkSpeed) {
     modLabel = `Hard crash ${modifier}`;
   }
 
-  const total = accuracy === 0 ? 0 : clamp(accuracy + modifier, 0, 1000);
+  const total = accuracy === 0 ? 0 : Math.round(clamp(accuracy + modifier, 0, 1000) * 10) / 10;
 
   let rating = 'NICE LANDING';
   let ratingClass = 'rating-solid';
@@ -3286,6 +3305,7 @@ function handleTouchdown(terrainH, isWaterSplash = false) {
   const distance = Math.hypot(landX - TARGET_X, landZ - TARGET_Z);
   const sinkSpeed = Math.abs(state.vy);
   const gSpeed = state.groundSpeed;
+  const diveTime = Number(Math.max(0, state.diveTime).toFixed(1));
 
   // Snap feet neatly onto terrain or water surface
   state.y = surfaceY + PILOT_FEET_OFFSET;
@@ -3311,10 +3331,10 @@ function handleTouchdown(terrainH, isWaterSplash = false) {
     updateBestDisplay();
   }
 
-  // Record score to single global Firebase leaderboard (lowest tries wins ties!)
-  const rankPromise = leaderboard.submitScore(scoring.total, distance, sinkSpeed, Math.max(1, totalTries));
+  // Record score to single global Firebase leaderboard (closest distance -> fastest time -> fewest tries!)
+  const rankPromise = leaderboard.submitScore(scoring.total, distance, sinkSpeed, diveTime, Math.max(1, totalTries));
 
-  state.lastLanding = { landX, landY: surfaceY, landZ, distance, sinkSpeed, gSpeed, scoring, isWaterSplash };
+  state.lastLanding = { landX, landY: surfaceY, landZ, distance, diveTime, sinkSpeed, gSpeed, scoring, isWaterSplash };
 
   // Impact juice
   const impactIntensity = clamp((sinkSpeed - 1.5) / 8.0, 0.2, 1.0);
@@ -3340,7 +3360,8 @@ function handleTouchdown(terrainH, isWaterSplash = false) {
   resultRating.textContent = scoring.rating;
   resultRating.className = `rating-badge ${scoring.ratingClass}`;
   newBestBadge.classList.toggle('hidden', !isNewBest);
-  resultDist.textContent = `${distance.toFixed(1)} m`;
+  resultDist.textContent = `${distance.toFixed(2)} m`;
+  resultTime.textContent = `${diveTime.toFixed(1)} s`;
   resultSpeed.textContent = `${sinkSpeed.toFixed(1)} m/s`;
   resultAirspeed.textContent = `${gSpeed.toFixed(1)} m/s ground`;
   resultTries.textContent = String(Math.max(1, totalTries));
@@ -3350,14 +3371,14 @@ function handleTouchdown(terrainH, isWaterSplash = false) {
     if (res && res.ok && res.rank) {
       resultRankSub.textContent = `Live Rank #${fmtNum(res.rank)}`;
     } else {
-      resultRankSub.textContent = `Offline · Best ${bestScore}`;
+      resultRankSub.textContent = `Offline · Best ${formatScore(bestScore)}`;
     }
   });
 
   if (isWaterSplash) {
     resultBreakdown.textContent = `${currentMap.name} · Landed in ocean (0 pts)`;
   } else if (scoring.accuracy > 0) {
-    resultBreakdown.textContent = `${currentMap.name} · Accuracy ${scoring.accuracy} · ${scoring.modLabel}`;
+    resultBreakdown.textContent = `${currentMap.name} · Accuracy ${formatScore(scoring.accuracy)} · ${scoring.modLabel}`;
   } else {
     resultBreakdown.textContent = `${currentMap.name} · Outside ${TARGET_RADIUS} m target zone`;
   }
@@ -3365,18 +3386,20 @@ function handleTouchdown(terrainH, isWaterSplash = false) {
   resultScore.textContent = '0';
   resultOverlay.classList.remove('hidden');
 
-  // Crisp count-up animation for final score
+  // Crisp count-up animation for final score (preserves 1 decimal place if fractional)
   const startT = performance.now();
   const duration = 620;
   const targetVal = scoring.total;
+  const hasDecimal = !Number.isInteger(targetVal);
   const tickCount = (now) => {
     const p = clamp((now - startT) / duration, 0, 1);
     const eased = 1 - Math.pow(1 - p, 3);
-    resultScore.textContent = String(Math.round(targetVal * eased));
+    const cur = targetVal * eased;
+    resultScore.textContent = hasDecimal ? cur.toFixed(1) : String(Math.round(cur));
     if (p < 1 && state.mode === 'landed') {
       state.resultAnimId = requestAnimationFrame(tickCount);
     } else {
-      resultScore.textContent = String(targetVal);
+      resultScore.textContent = formatScore(targetVal);
       state.resultAnimId = 0;
     }
   };
@@ -3387,6 +3410,7 @@ function handleTouchdown(terrainH, isWaterSplash = false) {
    Physics & World Updates
    ============================================================ */
 function updatePhysics(dt) {
+  state.diveTime += dt;
   const bankInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const pitchInput = (input.dive ? 1 : 0) - (input.flare ? 1 : 0); // +1 dive, -1 flare
 
@@ -3764,6 +3788,7 @@ function updateHud() {
   hudSpd.textContent = state.airspeed.toFixed(1);
   hudVsi.textContent = state.vy.toFixed(1);
   hudDist.textContent = String(Math.round(dist));
+  if (hudTimer) hudTimer.textContent = `${state.diveTime.toFixed(1)}s`;
   hudWindSpd.textContent = state.windSpeed.toFixed(1);
 
   // Color-code sink rate gently for immediate landing feedback

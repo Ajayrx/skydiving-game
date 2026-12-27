@@ -87,7 +87,7 @@ body {
 .hud-center-wrap {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -95,7 +95,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
@@ -141,14 +141,28 @@ body {
 .hud-target {
   flex-direction: row;
   align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
+  gap: 4px;
+  padding: 5px 8px;
   border-radius: 999px;
 }
 
 .hud-target .chip-value {
   margin-top: 0;
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.hud-timer-pill {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
 }
 
 .hud-try-pill {
@@ -157,11 +171,25 @@ body {
   font-family: var(--mono);
   font-size: 10px;
   font-weight: 800;
-  padding: 6px 9px;
+  padding: 5px 8px;
   border-radius: 999px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+}
+
+@media (max-width: 390px) {
+  .hud-target .chip-label {
+    display: none;
+  }
+  .icon-btn {
+    width: 31px;
+    height: 31px;
+  }
+  .icon-btn svg {
+    width: 14px;
+    height: 14px;
+  }
 }
 
 .target-dot {
@@ -979,8 +1007,8 @@ kbd {
 .result-stats {
   margin-top: 16px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
 }
 
 .stat-box {
@@ -1560,7 +1588,7 @@ kbd {
   font-weight: 600;
   color: #94a3b8;
   padding-left: 2px;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .lb-score {
@@ -1710,6 +1738,10 @@ kbd {
   .hud-target .chip-value {
     font-size: 17px;
   }
+  .hud-timer-pill {
+    font-size: 12px;
+    padding: 8px 12px;
+  }
   .hud-try-pill {
     font-size: 12px;
     padding: 8px 12px;
@@ -1725,7 +1757,7 @@ kbd {
 
   /* Desktop single-line Airport Departure Board */
   .lb-col-head {
-    grid-template-columns: 44px minmax(0, 1fr) 136px 64px;
+    grid-template-columns: 44px minmax(0, 1fr) 182px 68px;
     gap: 10px;
     padding: 7px 10px;
   }
@@ -1733,7 +1765,7 @@ kbd {
     display: block;
   }
   .lb-row {
-    grid-template-columns: 44px minmax(0, 1fr) 136px 64px;
+    grid-template-columns: 44px minmax(0, 1fr) 182px 68px;
     grid-template-areas: "rank name meta score";
     gap: 10px;
     padding: 10px 10px;
