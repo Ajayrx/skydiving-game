@@ -313,13 +313,17 @@ function savePlayerName(name) {
   } catch {}
 }
 
+function createNewPlayerId() {
+  return (crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function getOrCreatePlayerId() {
   try {
     let id = localStorage.getItem(STORAGE_PLAYER_ID);
     if (!id) {
-      id = (crypto && crypto.randomUUID)
-        ? crypto.randomUUID()
-        : `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      id = createNewPlayerId();
       localStorage.setItem(STORAGE_PLAYER_ID, id);
     }
     return id;
@@ -345,9 +349,32 @@ function saveTotalTries(n) {
 
 let playerName = loadPlayerName();
 let totalTries = loadTotalTries();
-const playerId = getOrCreatePlayerId();
+let playerId = getOrCreatePlayerId();
 if (playerName) {
   playerNameInput.value = playerName;
+}
+
+// Reset only player-specific progress when switching to a different pilot name.
+// Unrelated preferences (selected map, mute toggle, geo cache) are preserved!
+function resetLocalPlayerProgress() {
+  totalTries = 0;
+  bestScore = 0;
+  playerId = createNewPlayerId();
+  try {
+    localStorage.removeItem(STORAGE_TRIES);
+    localStorage.removeItem(STORAGE_BEST);
+    localStorage.setItem(STORAGE_PLAYER_ID, playerId);
+  } catch {}
+
+  if (typeof leaderboard !== 'undefined') {
+    leaderboard.myRank = null;
+    leaderboard.myEntry = null;
+  }
+  if (hudTry) hudTry.textContent = 'TRY 1';
+  updateTicketHeader();
+  if (typeof leaderboard !== 'undefined') {
+    leaderboard.updateTicketFooter();
+  }
 }
 
 // Crisp Indian-style comma formatting (e.g. 1,57,752 / 1,00,000)
@@ -878,7 +905,37 @@ const leaderboard = {
   },
 };
 
+function applyPlayerName(rawName) {
+  const entered = String(rawName || '').trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 16);
+  if (!entered) return '';
+
+  const prevNorm = (playerName || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const isNewName = prevNorm !== '' && entered !== prevNorm;
+
+  playerName = entered;
+  playerNameInput.value = entered;
+  savePlayerName(playerName);
+
+  if (isNewName) {
+    resetLocalPlayerProgress();
+    if (leaderboard.status === 'live') {
+      leaderboard.myRank = null;
+      leaderboard.myEntry = null;
+      leaderboard.render();
+    }
+  } else {
+    updateTicketHeader();
+    leaderboard.updateTicketFooter();
+  }
+  return entered;
+}
+
 function openLeaderboard() {
+  // If user edited their name on the boarding pass before clicking Leaderboard, apply it first!
+  if (!startOverlay.classList.contains('hidden')) {
+    const typed = playerNameInput.value.trim();
+    if (typed) applyPlayerName(typed);
+  }
   lbOverlay.classList.remove('hidden');
   leaderboard.render();
   leaderboard.fetchBoard();
@@ -902,9 +959,7 @@ function validateAndStartFlight() {
   }
   nameErrorEl.classList.add('hidden');
   plateFieldEl.classList.remove('invalid');
-  playerName = entered;
-  playerNameInput.value = entered;
-  savePlayerName(playerName);
+  applyPlayerName(entered);
   audio.unlock();
   resetFlight('flying');
   return true;
