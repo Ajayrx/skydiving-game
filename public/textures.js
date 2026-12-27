@@ -646,3 +646,83 @@ export function createCloudPuffTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Cordura / Ballistic Nylon Parachute Rig PBR (weave, stitched seams, AO flap edge darkening)
+ */
+export function createRigCorduraPBR(anisotropy = 4) {
+  const size = 256;
+  const makePanel = (baseHex, accentHex) => {
+    const cMap = document.createElement('canvas');
+    const cRough = document.createElement('canvas');
+    const cBump = document.createElement('canvas');
+    cMap.width = cRough.width = cBump.width = size;
+    cMap.height = cRough.height = cBump.height = size;
+    const ctx = cMap.getContext('2d');
+    const ctxR = cRough.getContext('2d');
+    const ctxB = cBump.getContext('2d');
+
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, size, size);
+    ctxR.fillStyle = 'rgb(214, 214, 214)'; // ~0.84 roughness
+    ctxR.fillRect(0, 0, size, size);
+    ctxB.fillStyle = 'rgb(128, 128, 128)';
+    ctxB.fillRect(0, 0, size, size);
+
+    // Ballistic cordura micro-weave
+    const img = ctx.getImageData(0, 0, size, size);
+    const imgB = ctxB.getImageData(0, 0, size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const weave = ((x >> 1) + (y >> 1)) % 2 === 0 ? 5 : -5;
+        const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+        const micro = ((h - Math.floor(h)) - 0.5) * 6;
+        img.data[idx] = Math.max(0, Math.min(255, img.data[idx] + weave + micro));
+        img.data[idx + 1] = Math.max(0, Math.min(255, img.data[idx + 1] + weave + micro));
+        img.data[idx + 2] = Math.max(0, Math.min(255, img.data[idx + 2] + weave + micro));
+        const bVal = Math.max(0, Math.min(255, 128 + weave * 3));
+        imgB.data[idx] = imgB.data[idx + 1] = imgB.data[idx + 2] = bVal;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    ctxB.putImageData(imgB, 0, 0);
+
+    // Subtle AO darkening around panel edges
+    const edgeGrad = ctx.createLinearGradient(0, 0, 0, size);
+    edgeGrad.addColorStop(0, 'rgba(0,0,0,0.34)');
+    edgeGrad.addColorStop(0.12, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(0.88, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(1, 'rgba(0,0,0,0.38)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Double-stitched seam lines & reinforced binding trim
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, size - 16, size - 16);
+
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.strokeRect(16, 16, size - 32, size - 32);
+    ctx.setLineDash([]);
+
+    ctxB.strokeStyle = 'rgb(220, 220, 220)';
+    ctxB.lineWidth = 2;
+    ctxB.setLineDash([7, 5]);
+    ctxB.strokeRect(16, 16, size - 32, size - 32);
+    ctxB.setLineDash([]);
+
+    return {
+      map: makeCanvasTex(cMap, { srgb: true, repeat: 1, anisotropy }),
+      roughnessMap: makeCanvasTex(cRough, { srgb: false, repeat: 1, anisotropy }),
+      bumpMap: makeCanvasTex(cBump, { srgb: false, repeat: 1, anisotropy }),
+    };
+  };
+
+  return {
+    main: makePanel('#28313e', 'rgba(203, 213, 225, 0.35)'),
+    flap: makePanel('#1e3a5f', 'rgba(147, 197, 253, 0.38)'),
+  };
+}

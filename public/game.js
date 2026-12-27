@@ -13,6 +13,7 @@ import {
   createPilotPBR,
   createPropPBR,
   createCloudPuffTexture,
+  createRigCorduraPBR,
 } from './textures.js';
 import {
   createOceanMaterial,
@@ -2834,37 +2835,190 @@ function buildParaglider() {
     roughness: 0.52,
   });
 
-  // Harness/backpack pod + lower seat cushion + reserve chute pack
-  const pod = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.72), packMat);
-  pod.position.set(0, 0.02, 0.18);
-  pod.castShadow = true;
-  pilotGroup.add(pod);
+  // Ergonomic Rounded-Extrude helper for sculpted rig & torso
+  const makeRoundedShape = (w, h, rTop, rBot) => {
+    const hw = w / 2;
+    const hh = h / 2;
+    const s = new THREE.Shape();
+    s.moveTo(-hw + rBot, -hh);
+    s.lineTo(hw - rBot, -hh);
+    s.quadraticCurveTo(hw, -hh, hw, -hh + rBot);
+    s.lineTo(hw * 0.92, hh - rTop);
+    s.quadraticCurveTo(hw * 0.92, hh, hw * 0.92 - rTop, hh);
+    s.lineTo(-hw * 0.92 + rTop, hh);
+    s.quadraticCurveTo(-hw * 0.92, hh, -hw * 0.92, hh - rTop);
+    s.lineTo(-hw, -hh + rBot);
+    s.quadraticCurveTo(-hw, -hh, -hw + rBot, -hh);
+    return s;
+  };
 
-  const podTrim = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.56), stripeMat);
-  podTrim.position.set(0, -0.22, 0.22);
-  pilotGroup.add(podTrim);
+  const rigPBR = createRigCorduraPBR(maxAnisotropy);
+  const rigMainMat = new THREE.MeshStandardMaterial({
+    map: rigPBR.main.map,
+    roughnessMap: rigPBR.main.roughnessMap,
+    bumpMap: rigPBR.main.bumpMap,
+    bumpScale: 0.018,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+  const rigFlapMat = new THREE.MeshStandardMaterial({
+    map: rigPBR.flap.map,
+    roughnessMap: rigPBR.flap.roughnessMap,
+    bumpMap: rigPBR.flap.bumpMap,
+    bumpScale: 0.018,
+    roughness: 0.84,
+    metalness: 0.05,
+  });
+  const webbingMat = new THREE.MeshStandardMaterial({
+    color: '#111827',
+    map: pilotPBR.strap.map,
+    normalMap: pilotPBR.strap.normalMap,
+    roughness: 0.88,
+  });
+  const metalMat = new THREE.MeshStandardMaterial({
+    color: '#cbd5e1',
+    metalness: 0.88,
+    roughness: 0.24,
+  });
+  const reservePullMat = new THREE.MeshStandardMaterial({
+    color: '#f97316',
+    roughness: 0.45,
+    metalness: 0.08,
+  });
 
-  // Sculpted wider athletic torso & shoulders
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.66, 0.40), jacketMat);
+  // 1. Contoured Main Parachute Rig Container (tilted slightly to hug torso)
+  const rigGroup = new THREE.Group();
+  rigGroup.position.set(0, 0.16, 0.16);
+  rigGroup.rotation.x = 0.20;
+  pilotGroup.add(rigGroup);
+
+  const mainPackGeo = new THREE.ExtrudeGeometry(makeRoundedShape(0.48, 0.62, 0.11, 0.12), {
+    depth: 0.18,
+    bevelEnabled: true,
+    bevelThickness: 0.055,
+    bevelSize: 0.045,
+    bevelSegments: 4,
+    curveSegments: 8,
+  });
+  mainPackGeo.center();
+  const mainPack = new THREE.Mesh(mainPackGeo, rigMainMat);
+  mainPack.castShadow = true;
+  rigGroup.add(mainPack);
+
+  // 2. Raised Upper Reserve Flap (navy/cobalt Cordura accent)
+  const reserveFlapGeo = new THREE.ExtrudeGeometry(makeRoundedShape(0.38, 0.27, 0.09, 0.06), {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelThickness: 0.035,
+    bevelSize: 0.03,
+    bevelSegments: 4,
+    curveSegments: 8,
+  });
+  reserveFlapGeo.center();
+  const reserveFlap = new THREE.Mesh(reserveFlapGeo, rigFlapMat);
+  reserveFlap.position.set(0, 0.15, 0.11);
+  reserveFlap.castShadow = true;
+  rigGroup.add(reserveFlap);
+
+  // 3. Lower Main Flap + Side Gussets
+  const lowerFlapGeo = new THREE.ExtrudeGeometry(makeRoundedShape(0.40, 0.24, 0.05, 0.10), {
+    depth: 0.05,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.028,
+    bevelSegments: 4,
+    curveSegments: 8,
+  });
+  lowerFlapGeo.center();
+  const lowerFlap = new THREE.Mesh(lowerFlapGeo, rigFlapMat);
+  lowerFlap.position.set(0, -0.14, 0.10);
+  rigGroup.add(lowerFlap);
+
+  for (const side of [-1, 1]) {
+    const gussetGeo = new THREE.CapsuleGeometry(0.065, 0.44, 4, 8);
+    const gusset = new THREE.Mesh(gussetGeo, rigMainMat);
+    gusset.position.set(side * 0.24, -0.02, 0.02);
+    gusset.rotation.z = side * 0.05;
+    rigGroup.add(gusset);
+  }
+
+  // 4. Curved Pilot-Chute Pouch at Bottom + Orange BOC Handle
+  const bocPouch = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 4, 8), rigFlapMat);
+  bocPouch.rotation.z = Math.PI / 2;
+  bocPouch.position.set(0, -0.32, 0.08);
+  rigGroup.add(bocPouch);
+
+  const bocHandle = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.09, 4, 6), reservePullMat);
+  bocHandle.rotation.z = Math.PI / 2;
+  bocHandle.position.set(0.14, -0.32, 0.14);
+  rigGroup.add(bocHandle);
+
+  // 5. Curved Webbing Harness Straps over Shoulders + Aluminum Hardware + Reserve D-Ring
+  for (const side of [-1, 1]) {
+    const strapCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.16, 0.24, 0.16),
+      new THREE.Vector3(side * 0.19, 0.44, 0.02),
+      new THREE.Vector3(side * 0.20, 0.34, -0.22),
+      new THREE.Vector3(side * 0.18, 0.02, -0.26),
+      new THREE.Vector3(side * 0.20, -0.22, -0.14),
+    ]);
+    const strapGeo = new THREE.TubeGeometry(strapCurve, 16, 0.032, 6, false);
+    const strap = new THREE.Mesh(strapGeo, webbingMat);
+    strap.castShadow = true;
+    pilotGroup.add(strap);
+
+    // Aluminum 3-ring / chest buckle hardware
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 6, 12), metalMat);
+    ring.position.set(side * 0.20, 0.36, -0.18);
+    ring.rotation.x = Math.PI / 2.4;
+    pilotGroup.add(ring);
+  }
+
+  // Chest strap + buckle
+  const chestStrap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.03), webbingMat);
+  chestStrap.position.set(0, 0.24, -0.25);
+  pilotGroup.add(chestStrap);
+
+  const chestBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.04), metalMat);
+  chestBuckle.position.set(0, 0.24, -0.255);
+  pilotGroup.add(chestBuckle);
+
+  // Orange Reserve Ripcord Handle on right chest strap
+  const ripcord = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.012, 6, 12), reservePullMat);
+  ripcord.position.set(0.19, 0.18, -0.26);
+  ripcord.rotation.y = 0.25;
+  pilotGroup.add(ripcord);
+
+  // Sculpted wider athletic torso & beveled shoulders blending smoothly into the rig
+  const torsoGeo = new THREE.ExtrudeGeometry(makeRoundedShape(0.50, 0.58, 0.12, 0.08), {
+    depth: 0.26,
+    bevelEnabled: true,
+    bevelThickness: 0.05,
+    bevelSize: 0.04,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+  torsoGeo.center();
+  const torso = new THREE.Mesh(torsoGeo, jacketMat);
   torso.position.set(0, 0.22, -0.06);
   torso.rotation.x = 0.22;
   torso.castShadow = true;
   pilotGroup.add(torso);
 
-  const shoulders = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.20, 0.36), jacketMat);
-  shoulders.position.set(0, 0.48, -0.09);
-  shoulders.rotation.x = 0.18;
+  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.48, 6, 10), jacketMat);
+  shoulders.rotation.z = Math.PI / 2;
+  shoulders.position.set(0, 0.46, -0.10);
   shoulders.castShadow = true;
   pilotGroup.add(shoulders);
 
   // Bright jacket chest/back accent stripe
-  const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.11, 0.42), stripeMat);
-  chestStripe.position.set(0, 0.30, -0.06);
+  const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.09, 0.36), stripeMat);
+  chestStripe.position.set(0, 0.28, -0.06);
   chestStripe.rotation.x = 0.22;
   pilotGroup.add(chestStripe);
 
   // Neck + sculpted helmet + dark visor
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.16, 6), skinMat);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.16, 8), skinMat);
   neck.position.set(0, 0.58, -0.11);
   pilotGroup.add(neck);
 
@@ -2878,29 +3032,29 @@ function buildParaglider() {
   visor.position.set(0, 0.72, -0.32);
   pilotGroup.add(visor);
 
-  // Articulated arms reaching up to brake toggles!
+  // Articulated rounded arms reaching up to brake toggles!
   const armPivots = { left: null, right: null };
   for (const side of [-1, 1]) {
     const armPivot = new THREE.Group();
-    armPivot.position.set(side * 0.39, 0.48, -0.08);
+    armPivot.position.set(side * 0.35, 0.46, -0.09);
     pilotGroup.add(armPivot);
 
-    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.38, 0.16), jacketMat);
-    upperArm.position.set(side * 0.04, 0.16, -0.04);
-    upperArm.rotation.z = -side * 0.22;
-    upperArm.rotation.x = -0.25;
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 4, 8), jacketMat);
+    upperArm.position.set(side * 0.05, 0.15, -0.04);
+    upperArm.rotation.z = -side * 0.24;
+    upperArm.rotation.x = -0.24;
     upperArm.castShadow = true;
     armPivot.add(upperArm);
 
-    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.14), stripeMat);
-    forearm.position.set(side * 0.08, 0.44, -0.10);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.24, 4, 8), stripeMat);
+    forearm.position.set(side * 0.09, 0.42, -0.10);
     forearm.rotation.z = side * 0.08;
     forearm.rotation.x = 0.08;
     forearm.castShadow = true;
     armPivot.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.15), gloveMat);
-    hand.position.set(side * 0.07, 0.62, -0.09);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 8), gloveMat);
+    hand.position.set(side * 0.08, 0.60, -0.09);
     armPivot.add(hand);
 
     if (side === -1) armPivots.left = armPivot;
@@ -2908,7 +3062,8 @@ function buildParaglider() {
   }
 
   // Hips + articulated sculpted legs (thighs + lower legs + boots)
-  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.22, 0.38), pantsMat);
+  const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.26, 4, 8), pantsMat);
+  hips.rotation.z = Math.PI / 2;
   hips.position.set(0, -0.10, -0.06);
   pilotGroup.add(hips);
 
@@ -2920,13 +3075,13 @@ function buildParaglider() {
     const legGroup = new THREE.Group();
     legGroup.position.set(side * 0.16, 0, 0);
 
-    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.42, 0.22), pantsMat);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.10, 0.26, 4, 8), pantsMat);
     thigh.position.set(0, -0.19, -0.03);
     thigh.rotation.x = 0.16;
     thigh.castShadow = true;
     legGroup.add(thigh);
 
-    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.40, 0.19), pantsMat);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.26, 4, 8), pantsMat);
     shin.position.set(0, -0.52, -0.06);
     shin.rotation.x = -0.18;
     shin.castShadow = true;
@@ -4139,3 +4294,12 @@ function animate(now) {
 resetFlight('title');
 leaderboard.fetchBoard();
 requestAnimationFrame(animate);
+
+if (new URLSearchParams(window.location.search).get('previewResult') === '1') {
+  startOverlay.classList.add('hidden');
+  resultOverlay.classList.remove('hidden');
+  const rs = document.getElementById('result-score');
+  const rb = document.getElementById('result-breakdown');
+  if (rs) rs.textContent = '882.6';
+  if (rb) rb.textContent = 'Accuracy 842.6 · Soft landing +40';
+}
