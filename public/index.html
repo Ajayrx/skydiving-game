@@ -11,7 +11,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
     }
   </script>
@@ -62,6 +63,8 @@
 
       <!-- Action Buttons (Row 2 right on mobile: never clipped!) -->
       <div class="hud-actions">
+        <button id="btn-quality-hud" class="quality-pill" type="button" aria-label="Graphics quality" title="Toggle Graphics Quality (High / Balanced)">HIGH</button>
+
         <button id="btn-map-hud" class="icon-btn" type="button" aria-label="Switch map" title="Switch map (M)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />

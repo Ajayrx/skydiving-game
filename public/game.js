@@ -1,7 +1,27 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  createTerrainPBR,
+  createRunwayPBR,
+  createBullseyePBR,
+  createRipstopNylonPBR,
+  createPilotPBR,
+  createPropPBR,
+  createCloudPuffTexture,
+} from './textures.js';
+import {
+  createOceanMaterial,
+  GodRayAnamorphicShader,
+  applyGrassWindSway,
+} from './shaders.js';
 
 /* ============================================================
-   SKYDIVING — 3D Precision Landing Game
+   SKYDIVING — 3D Precision Landing Game (PBR + Volumetric + SSR)
    Pure Three.js + Vanilla JS, Cloudflare Pages ready.
    ============================================================ */
 
@@ -11,6 +31,7 @@ const STORAGE_NAME = 'skydiving_player_name_v1';
 const STORAGE_PLAYER_ID = 'skydiving_player_id_v1';
 const STORAGE_TRIES = 'skydiving_tries_v1';
 const STORAGE_MAP = 'skydiving_selected_map_v1';
+const STORAGE_QUALITY = 'skydiving_quality_v1';
 const FIREBASE_DB_URL = 'https://skydive-dc0d3-default-rtdb.asia-southeast1.firebasedatabase.app';
 const LEADERBOARD_API = `${FIREBASE_DB_URL}/leaderboard.json`;
 
@@ -242,6 +263,7 @@ const btnMute = document.getElementById('btn-mute');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 const btnRestartHud = document.getElementById('btn-restart-hud');
+const btnQualityHud = document.getElementById('btn-quality-hud');
 const btnMapHud = document.getElementById('btn-map-hud');
 const mapPickerOverlay = document.getElementById('map-picker-overlay');
 const btnMapClose = document.getElementById('btn-map-close');
@@ -305,6 +327,32 @@ function saveMuted(muted) {
 
 let bestScore = loadBestScore();
 let isMuted = loadMuted();
+
+function loadQualityMode() {
+  try {
+    const saved = localStorage.getItem(STORAGE_QUALITY);
+    if (saved === 'high' || saved === 'balanced') return saved;
+  } catch {}
+  const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 820;
+  return isMobile ? 'balanced' : 'high';
+}
+
+function saveQualityMode(q) {
+  try {
+    localStorage.setItem(STORAGE_QUALITY, q);
+  } catch {}
+}
+
+let qualityMode = loadQualityMode();
+
+function updateQualityButton() {
+  if (!btnQualityHud) return;
+  const isBal = qualityMode === 'balanced';
+  btnQualityHud.textContent = isBal ? 'BAL' : 'HIGH';
+  btnQualityHud.classList.toggle('is-balanced', isBal);
+  btnQualityHud.setAttribute('title', `Graphics Quality: ${isBal ? 'Balanced (Mobile/60fps)' : 'High (Full PBR & SSR)'}`);
+}
+updateQualityButton();
 
 function loadPlayerName() {
   try {
@@ -1444,12 +1492,14 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualityMode === 'high' ? 2 : 1.35));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
+
+const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9ad0f8');
@@ -1466,16 +1516,106 @@ const sunDir = new THREE.Vector3(160, 210, 120);
 const sunLight = new THREE.DirectionalLight('#fff5dc', 1.85);
 sunLight.position.copy(sunDir);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(qualityMode === 'high' ? 2048 : 1024, qualityMode === 'high' ? 2048 : 1024);
 sunLight.shadow.camera.near = 40;
-sunLight.shadow.camera.far = 650;
-const shadowBound = 160;
+sunLight.shadow.camera.far = 700;
+const shadowBound = 165;
 sunLight.shadow.camera.left = -shadowBound;
 sunLight.shadow.camera.right = shadowBound;
 sunLight.shadow.camera.top = shadowBound;
 sunLight.shadow.camera.bottom = -shadowBound;
 sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.03;
 scene.add(sunLight);
+scene.add(sunLight.target);
+
+// Real-Time Planar Reflection RenderTarget for Ocean Island
+let reflectionRT = new THREE.WebGLRenderTarget(
+  qualityMode === 'high' ? 512 : 256,
+  qualityMode === 'high' ? 512 : 256,
+  {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+  }
+);
+const reflectionCamera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 1600);
+const reflectionBiasMatrix = new THREE.Matrix4().set(
+  0.5, 0.0, 0.0, 0.5,
+  0.0, 0.5, 0.0, 0.5,
+  0.0, 0.0, 0.5, 0.5,
+  0.0, 0.0, 0.0, 1.0
+);
+const reflectionTextureMatrix = new THREE.Matrix4();
+
+// Shared Wind Uniforms for Instanced Grass Sway Shader
+const grassWindUniforms = {
+  uTime: { value: 0 },
+  uWindDir: { value: new THREE.Vector2(1, 0) },
+};
+
+// Post-Processing Pipeline: RenderPass -> Bloom -> God Rays & Anamorphic Flare -> OutputPass (ACESFilmic)
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.22,
+  0.55,
+  0.86
+);
+composer.addPass(bloomPass);
+
+const godRayPass = new ShaderPass(GodRayAnamorphicShader);
+godRayPass.uniforms.uAspect.value = window.innerWidth / Math.max(1, window.innerHeight);
+composer.addPass(godRayPass);
+
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+function applyQualitySettings(rebuildWorld = false) {
+  const isHigh = qualityMode === 'high';
+  const dpr = Math.min(window.devicePixelRatio || 1, isHigh ? 2 : 1.35);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio(dpr);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(window.innerWidth, window.innerHeight);
+
+  const shadowRes = isHigh ? 2048 : 1024;
+  if (sunLight.shadow.mapSize.x !== shadowRes) {
+    sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    if (sunLight.shadow.map) {
+      sunLight.shadow.map.dispose();
+      sunLight.shadow.map = null;
+    }
+  }
+
+  const reflRes = isHigh ? 512 : 256;
+  if (reflectionRT.width !== reflRes) {
+    reflectionRT.setSize(reflRes, reflRes);
+  }
+
+  bloomPass.enabled = true;
+  bloomPass.strength = isHigh ? 0.22 : 0.14;
+  godRayPass.uniforms.uRayIntensity.value = isHigh ? 0.28 : 0.16;
+  godRayPass.uniforms.uFlareIntensity.value = isHigh ? 0.24 : 0.12;
+
+  updateQualityButton();
+  if (rebuildWorld && typeof buildMapWorld === 'function') {
+    buildMapWorld(currentMapId);
+  }
+}
+
+updateQualityButton();
+if (btnQualityHud) {
+  btnQualityHud.addEventListener('click', () => {
+    qualityMode = qualityMode === 'high' ? 'balanced' : 'high';
+    saveQualityMode(qualityMode);
+    applyQualitySettings(true);
+  });
+}
 
 // Soft cool rim light from opposite side for crisp low-poly separation
 const fillLight = new THREE.DirectionalLight('#93c5fd', 0.42);
@@ -1600,6 +1740,10 @@ function disposeGroup(group) {
       for (const m of mats) {
         materials.add(m);
         if (m.map) textures.add(m.map);
+        if (m.normalMap) textures.add(m.normalMap);
+        if (m.roughnessMap) textures.add(m.roughnessMap);
+        if (m.bumpMap) textures.add(m.bumpMap);
+        if (m.emissiveMap) textures.add(m.emissiveMap);
       }
     }
   });
@@ -1617,27 +1761,27 @@ function disposeGroup(group) {
    ============================================================ */
 function buildTerrain(cfg) {
   const size = 1520;
-  const segs = 104;
-  const rawGeo = new THREE.PlaneGeometry(size, size, segs, segs);
-  rawGeo.rotateX(-Math.PI / 2);
+  const segs = qualityMode === 'high' ? 128 : 96;
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI / 2);
 
-  const pos = rawGeo.attributes.position;
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
     let z = pos.getZ(i);
     const dist = Math.hypot(x, z);
     if (dist > 115 && dist < size * 0.48) {
-      const jitter = 4.2 * smoothstep(115, 190, dist);
+      const jitter = 3.2 * smoothstep(115, 190, dist);
       x += (hash2(i * 1.13, 3.7) - 0.5) * jitter;
       z += (hash2(i * 2.41, 8.9) - 0.5) * jitter;
       pos.setX(i, x);
       pos.setZ(i, z);
     }
     pos.setY(i, getTerrainHeight(x, z, cfg.id));
+    uv.setXY(i, x / 22, z / 22);
   }
-
-  const geo = rawGeo.toNonIndexed();
-  rawGeo.dispose();
+  uv.needsUpdate = true;
   geo.computeVertexNormals();
 
   const p = geo.attributes.position;
@@ -1645,63 +1789,61 @@ function buildTerrain(cfg) {
   const colors = new Float32Array(p.count * 3);
   const temp = new THREE.Color();
 
-  // Per-map palette
-  const vA = new THREE.Color('#74b956'), vB = new THREE.Color('#66ad4c'), vH = new THREE.Color('#5f9f52'), vS = new THREE.Color('#86997a'), vP = new THREE.Color('#9fb2ba'), vSnow = new THREE.Color('#eef5fa');
-  const dA = new THREE.Color('#e8b26a'), dB = new THREE.Color('#dda056'), dH = new THREE.Color('#cf8845'), dM = new THREE.Color('#b66a3c'), dTop = new THREE.Color('#9a5233');
-  const sA = new THREE.Color('#eef5fa'), sB = new THREE.Color('#e2edf5'), sRock = new THREE.Color('#64748b'), sIce = new THREE.Color('#cbdce9');
-  const iSandA = new THREE.Color('#f4d89a'), iSandB = new THREE.Color('#ebd08c'), iGrass = new THREE.Color('#6cc464'), iBed = new THREE.Color('#1ca7a8');
+  // Per-map vertex splatting palette (blended smoothly by height & slope)
+  const vGrassA = new THREE.Color('#70b653'), vGrassB = new THREE.Color('#5ca046'), vDirt = new THREE.Color('#8e7351'), vRock = new THREE.Color('#7f8b91'), vSnow = new THREE.Color('#eef5fa');
+  const dSandA = new THREE.Color('#e8b26a'), dSandB = new THREE.Color('#d99b52'), dMesa = new THREE.Color('#c27642'), dRock = new THREE.Color('#8d4f34');
+  const sSnowA = new THREE.Color('#eef5fa'), sSnowB = new THREE.Color('#dce9f4'), sRock = new THREE.Color('#5c6c7d'), sIce = new THREE.Color('#c3d8e8');
+  const iSandA = new THREE.Color('#f4d89a'), iSandB = new THREE.Color('#ebd08c'), iGrass = new THREE.Color('#66bf5e'), iBed = new THREE.Color('#1ca7a8');
 
-  for (let i = 0; i < p.count; i += 3) {
-    const avgY = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
-    const avgX = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
-    const avgZ = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const x = p.getX(i);
+    const z = p.getZ(i);
     const ny = n.getY(i);
-    const patch = hash2(Math.floor(avgX / 24), Math.floor(avgZ / 24));
+    const slope = 1.0 - Math.max(0, Math.min(1, ny));
+    const macro = 0.5 + 0.5 * Math.sin(x * 0.024) * Math.cos(z * 0.024);
 
     if (cfg.id === 'desert') {
-      if (avgY < 4) temp.copy(patch > 0.5 ? dA : dB);
-      else if (avgY < 26) temp.copy(dB).lerp(dH, smoothstep(4, 26, avgY));
-      else if (avgY < 62) temp.copy(dH).lerp(dM, smoothstep(26, 62, avgY));
-      else temp.copy(dM).lerp(dTop, smoothstep(62, 95, avgY));
-      if (ny < 0.72 && avgY > 20) temp.lerp(dTop, 0.35);
+      temp.copy(dSandA).lerp(dSandB, macro);
+      temp.lerp(dMesa, smoothstep(10, 56, y));
+      temp.lerp(dRock, smoothstep(0.16, 0.42, slope) * smoothstep(12, 34, y));
     } else if (cfg.id === 'snow') {
-      if (avgY < 4) temp.copy(patch > 0.5 ? sA : sB);
-      else if (ny < 0.68 && avgY > 14) temp.copy(sRock).lerp(sIce, 0.25);
-      else if (avgY < 65) temp.copy(sB).lerp(sIce, smoothstep(10, 65, avgY));
-      else temp.copy(sA);
+      temp.copy(sSnowA).lerp(sSnowB, macro * 0.7);
+      temp.lerp(sIce, smoothstep(12, 72, y) * 0.55);
+      temp.lerp(sRock, smoothstep(0.18, 0.42, slope));
     } else if (cfg.id === 'island') {
-      if (avgY < -1.8) temp.copy(iBed);
-      else if (avgY < -0.1) temp.copy(iSandB).lerp(iBed, smoothstep(-0.1, -2.5, avgY));
-      else {
-        const dPad = Math.hypot(avgX / 68, avgZ / 104);
-        temp.copy(dPad < 0.76 ? (patch > 0.5 ? iSandA : iSandB) : iGrass);
+      if (y < -0.1) {
+        temp.copy(iSandB).lerp(iBed, smoothstep(-0.1, -2.6, y));
+      } else {
+        const dPad = Math.hypot(x / 68, z / 104);
+        temp.copy(iSandA).lerp(iSandB, macro * 0.5);
+        temp.lerp(iGrass, smoothstep(0.68, 0.88, dPad) * smoothstep(0.2, 1.8, y));
       }
     } else {
-      if (avgY < 3) temp.copy(patch > 0.5 ? vA : vB);
-      else if (avgY < 28) temp.copy(vB).lerp(vH, smoothstep(3, 28, avgY));
-      else if (avgY < 72) temp.copy(vH).lerp(vS, smoothstep(28, 72, avgY));
-      else {
-        temp.copy(vS).lerp(vP, smoothstep(72, 108, avgY));
-        if (avgY > 102 && ny > 0.72) temp.lerp(vSnow, smoothstep(102, 128, avgY));
+      temp.copy(vGrassA).lerp(vGrassB, macro);
+      temp.lerp(vDirt, smoothstep(0.10, 0.28, slope) * 0.65);
+      temp.lerp(vRock, smoothstep(0.22, 0.46, slope) * smoothstep(18, 62, y));
+      if (y > 96) {
+        temp.lerp(vSnow, smoothstep(96, 126, y) * smoothstep(0.45, 0.85, ny));
       }
     }
 
-    const tint = (hash2(i * 0.37, avgY * 0.19) - 0.5) * (cfg.id === 'snow' ? 0.035 : 0.06);
-    temp.offsetHSL(0, 0, tint);
-
-    for (let k = 0; k < 3; k++) {
-      colors[(i + k) * 3] = temp.r;
-      colors[(i + k) * 3 + 1] = temp.g;
-      colors[(i + k) * 3 + 2] = temp.b;
-    }
+    colors[i * 3] = temp.r;
+    colors[i * 3 + 1] = temp.g;
+    colors[i * 3 + 2] = temp.b;
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const terrainPBR = createTerrainPBR(cfg.id, maxAnisotropy);
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: cfg.id === 'snow' ? 0.78 : 0.92,
+    map: terrainPBR.map,
+    normalMap: terrainPBR.normalMap,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughnessMap: terrainPBR.roughnessMap,
+    roughness: cfg.id === 'snow' ? 0.78 : 0.94,
     metalness: 0.0,
-    flatShading: true,
+    flatShading: false,
   });
 
   const mesh = new THREE.Mesh(geo, mat);
@@ -1711,14 +1853,13 @@ function buildTerrain(cfg) {
   // Subtle basin ground accent ring for approach speed perception
   if (cfg.id !== 'island') {
     const ringColor = cfg.id === 'desert' ? '#e5ab60' : cfg.id === 'snow' ? '#d4e6f2' : '#80c45e';
-    const stripeGeo = new THREE.RingGeometry(48, 88, 32);
+    const stripeGeo = new THREE.RingGeometry(48, 88, 48);
     stripeGeo.rotateX(-Math.PI / 2);
     const stripeMat = new THREE.MeshStandardMaterial({
       color: ringColor,
       roughness: 0.95,
-      flatShading: true,
       transparent: true,
-      opacity: cfg.id === 'snow' ? 0.55 : 0.48,
+      opacity: cfg.id === 'snow' ? 0.48 : 0.42,
     });
     const apronRing = new THREE.Mesh(stripeGeo, stripeMat);
     apronRing.position.y = 0.015;
@@ -1726,41 +1867,25 @@ function buildTerrain(cfg) {
     worldGroup.add(apronRing);
   }
 
-  // Bright turquoise animated ocean for Ocean Island!
+  // Wave-spectrum Gerstner Ocean with Real-Time Planar Reflection for Ocean Island
   if (cfg.hasWater) {
-    const wGeo = new THREE.PlaneGeometry(2400, 2400, 36, 36);
+    const wSegs = qualityMode === 'high' ? 140 : 88;
+    const wGeo = new THREE.PlaneGeometry(2400, 2400, wSegs, wSegs);
     wGeo.rotateX(-Math.PI / 2);
-    const wPos = wGeo.attributes.position;
-    waterBaseY = new Float32Array(wPos.count);
-    for (let i = 0; i < wPos.count; i++) {
-      const y = (Math.sin(wPos.getX(i) * 0.03) + Math.cos(wPos.getZ(i) * 0.03)) * 0.14;
-      waterBaseY[i] = y;
-      wPos.setY(i, y);
-    }
-    wGeo.computeVertexNormals();
-    const wMat = new THREE.MeshStandardMaterial({
-      color: '#18b9c7',
-      roughness: 0.22,
-      metalness: 0.08,
-      flatShading: true,
-      transparent: true,
-      opacity: 0.88,
-    });
+    const wMat = createOceanMaterial(reflectionRT.texture);
+    const [sx, sy, sz] = cfg.sun.pos;
+    wMat.uniforms.uSunDir.value.set(sx, sy, sz).normalize();
+    wMat.uniforms.uSunColor.value.set(cfg.sun.color);
+    wMat.uniforms.uSkyHorizon.value.set(cfg.sky.horizon);
+    wMat.uniforms.uFogColor.value.set(cfg.fogColor);
+    wMat.uniforms.uFogNear.value = cfg.fogNear;
+    wMat.uniforms.uFogFar.value = cfg.fogFar;
+    wMat.uniforms.uUseReflection.value = 1.0;
+
     waterMesh = new THREE.Mesh(wGeo, wMat);
     waterMesh.position.y = WATER_LEVEL;
-    waterMesh.receiveShadow = true;
+    waterBaseY = null;
     worldGroup.add(waterMesh);
-
-    // Subtle crisp turquoise-white shoreline foam ring around the island
-    const foamGeo = new THREE.RingGeometry(64, 72, 40);
-    foamGeo.rotateX(-Math.PI / 2);
-    const foam = new THREE.Mesh(
-      foamGeo,
-      new THREE.MeshBasicMaterial({ color: '#e6fcff', transparent: true, opacity: 0.45, depthWrite: false })
-    );
-    foam.scale.set(1.06, 1, 1.5);
-    foam.position.y = WATER_LEVEL + 0.06;
-    worldGroup.add(foam);
   } else {
     waterMesh = null;
     waterBaseY = null;
@@ -1768,143 +1893,8 @@ function buildTerrain(cfg) {
 }
 
 /* ============================================================
-   Runway & Precision Target Bullseye with Bold Cross (X)
+   Runway & Precision Target Bullseye with Bold Cross (X) (PBR)
    ============================================================ */
-function createRunwayTexture(cfg) {
-  const w = 512;
-  const h = 2048;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = cfg.runwayBg;
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle surface grain
-  ctx.fillStyle = cfg.id === 'desert' ? 'rgba(255,215,150,0.06)' : 'rgba(255,255,255,0.035)';
-  for (let i = 0; i < 6500; i++) {
-    ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
-  }
-
-  ctx.fillStyle = cfg.runwayLine;
-  ctx.fillRect(22, 20, 14, h - 40);
-  ctx.fillRect(w - 36, 20, 14, h - 40);
-
-  const barCount = 6;
-  const barW = 28;
-  const barH = 120;
-  const gap = (w - 110 - barCount * barW) / (barCount - 1);
-  for (let i = 0; i < barCount; i++) {
-    const bx = 55 + i * (barW + gap);
-    ctx.fillRect(bx, 46, barW, barH);
-    ctx.fillRect(bx, h - 46 - barH, barW, barH);
-  }
-
-  for (let y = 240; y < h - 240; y += 92) {
-    ctx.fillRect(w / 2 - 7, y, 14, 48);
-  }
-
-  ctx.strokeStyle = cfg.runwayLine;
-  ctx.globalAlpha = 0.85;
-  ctx.lineWidth = 14;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const cy of [h - 330, h - 430, h - 530]) {
-    ctx.beginPath();
-    ctx.moveTo(w / 2 - 64, cy + 44);
-    ctx.lineTo(w / 2, cy - 16);
-    ctx.lineTo(w / 2 + 64, cy + 44);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  return tex;
-}
-
-function createBullseyeTexture(cfg) {
-  const size = 1024;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d');
-  const cx = size / 2;
-  const cy = size / 2;
-  const maxR = size / 2;
-
-  ctx.clearRect(0, 0, size, size);
-
-  const ring = (radiusMeters, color) => {
-    const r = (radiusMeters / 46) * maxR;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-  };
-
-  ring(46, cfg.padOuterRim);
-  const radii = [44, 35, 26, 17, 9.5, 4.8];
-  cfg.padColors.forEach((col, i) => ring(radii[i], col));
-
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.2)';
-  ctx.lineWidth = 4;
-  ctx.setLineDash([12, 12]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, (30 / 46) * maxR, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-  ctx.lineWidth = 5;
-  const innerGap = (10 / 46) * maxR;
-  const outerEnd = (44 / 46) * maxR;
-  for (let i = 0; i < 4; i++) {
-    const ang = (i * Math.PI) / 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(ang) * innerGap, cy + Math.sin(ang) * innerGap);
-    ctx.lineTo(cx + Math.cos(ang) * outerEnd, cy + Math.sin(ang) * outerEnd);
-    ctx.stroke();
-  }
-
-  // BOLD CENTER CROSS (X)
-  const armLen = (8.8 / 46) * maxR;
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(Math.PI / 4);
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = cfg.crossOutline;
-  ctx.lineWidth = 54;
-  ctx.beginPath();
-  ctx.moveTo(-armLen, 0);
-  ctx.lineTo(armLen, 0);
-  ctx.moveTo(0, -armLen);
-  ctx.lineTo(0, armLen);
-  ctx.stroke();
-
-  ctx.strokeStyle = cfg.crossColor;
-  ctx.lineWidth = 34;
-  ctx.beginPath();
-  ctx.moveTo(-armLen, 0);
-  ctx.lineTo(armLen, 0);
-  ctx.moveTo(0, -armLen);
-  ctx.lineTo(0, armLen);
-  ctx.stroke();
-
-  ctx.fillStyle = '#fbbf24';
-  ctx.beginPath();
-  ctx.arc(0, 0, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  return tex;
-}
-
 function buildRunwayAndTarget(cfg) {
   const apronGeo = new THREE.PlaneGeometry(RUNWAY_WIDTH + 6, RUNWAY_LENGTH + 6);
   apronGeo.rotateX(-Math.PI / 2);
@@ -1916,21 +1906,37 @@ function buildRunwayAndTarget(cfg) {
   apron.receiveShadow = true;
   worldGroup.add(apron);
 
+  const rwyPBR = createRunwayPBR(cfg, maxAnisotropy);
   const rwyGeo = new THREE.PlaneGeometry(RUNWAY_WIDTH, RUNWAY_LENGTH);
   rwyGeo.rotateX(-Math.PI / 2);
   const runway = new THREE.Mesh(
     rwyGeo,
-    new THREE.MeshStandardMaterial({ map: createRunwayTexture(cfg), roughness: 0.88, metalness: 0.02 })
+    new THREE.MeshStandardMaterial({
+      map: rwyPBR.map,
+      roughnessMap: rwyPBR.roughnessMap,
+      bumpMap: rwyPBR.bumpMap,
+      bumpScale: 0.14,
+      roughness: 0.92,
+      metalness: 0.03,
+    })
   );
   runway.position.y = 0.04;
   runway.receiveShadow = true;
   worldGroup.add(runway);
 
+  const bullseyePBR = createBullseyePBR(cfg, maxAnisotropy);
   const padGeo = new THREE.CircleGeometry(46, 64);
   padGeo.rotateX(-Math.PI / 2);
   const pad = new THREE.Mesh(
     padGeo,
-    new THREE.MeshStandardMaterial({ map: createBullseyeTexture(cfg), roughness: 0.82, transparent: true, alphaTest: 0.05 })
+    new THREE.MeshStandardMaterial({
+      map: bullseyePBR.map,
+      roughnessMap: bullseyePBR.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.02,
+      transparent: true,
+      alphaTest: 0.05,
+    })
   );
   pad.position.set(TARGET_X, PAD_HEIGHT, TARGET_Z);
   pad.receiveShadow = true;
@@ -2096,30 +2102,86 @@ function scatterSafeCoords(count, maxAttempts, minR, maxR, mapId, maxElev) {
   return pts;
 }
 
+function buildMergedGeo(parts) {
+  const normalized = parts.map((g) => {
+    const ni = g.index ? g.toNonIndexed() : g;
+    if (!ni.attributes.normal) ni.computeVertexNormals();
+    if (!ni.attributes.uv) {
+      const count = ni.attributes.position.count;
+      ni.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    return ni;
+  });
+  const merged = mergeGeometries(normalized, false);
+  parts.forEach((g) => g.dispose());
+  normalized.forEach((g) => g.dispose());
+  return merged;
+}
+
 function buildScenery(cfg) {
   const dummy = new THREE.Object3D();
+  const propPBR = createPropPBR(maxAnisotropy);
+  const isHigh = qualityMode === 'high';
 
   if (cfg.id === 'valley' || cfg.id === 'snow') {
-    const trunkGeo = new THREE.CylinderGeometry(0.45, 0.72, 3.2, 6);
-    trunkGeo.translate(0, 1.6, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#5c4636' : '#78553a', roughness: 0.95, flatShading: true });
+    // Procedural branching trunk geometry (main trunk + 2 angled limbs)
+    const trunkMain = new THREE.CylinderGeometry(0.32, 0.68, 5.2, 7);
+    trunkMain.translate(0, 2.6, 0);
+    const branchA = new THREE.CylinderGeometry(0.12, 0.24, 2.2, 5);
+    branchA.rotateZ(0.68);
+    branchA.translate(0.75, 3.4, 0.15);
+    const branchB = new THREE.CylinderGeometry(0.11, 0.22, 2.0, 5);
+    branchB.rotateZ(-0.62);
+    branchB.rotateY(1.1);
+    branchB.translate(-0.65, 2.8, -0.2);
+    const trunkGeo = buildMergedGeo([trunkMain, branchA, branchB]);
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: cfg.id === 'snow' ? '#7a6352' : '#8d6c50',
+      map: propPBR.bark.map,
+      normalMap: propPBR.bark.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.94,
+    });
 
-    const crownGeo = new THREE.ConeGeometry(3.2, 9.5, 6);
-    crownGeo.translate(0, 6.9, 0);
-    const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88, flatShading: true });
+    // Multi-tiered irregular pine/spruce bough geometry
+    const boughParts = [];
+    const tiers = [
+      { r: 3.35, h: 3.8, y: 4.3, rx: 0.04, rz: -0.03 },
+      { r: 2.75, h: 3.5, y: 6.4, rx: -0.03, rz: 0.04 },
+      { r: 2.1, h: 3.2, y: 8.4, rx: 0.03, rz: 0.02 },
+      { r: 1.35, h: 2.6, y: 10.2, rx: -0.02, rz: -0.03 },
+    ];
+    tiers.forEach((t, idx) => {
+      const tier = new THREE.ConeGeometry(t.r, t.h, 7);
+      tier.rotateY(idx * 0.48);
+      tier.rotateX(t.rx);
+      tier.rotateZ(t.rz);
+      tier.translate(0, t.y, 0);
+      boughParts.push(tier);
+    });
+    const crownGeo = buildMergedGeo(boughParts);
+    const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86, metalness: 0.02 });
 
-    const pts = scatterSafeCoords(210, 1400, 78, 418, cfg.id, cfg.id === 'snow' ? 68 : 58);
+    const treeCount = isHigh ? 230 : 140;
+    const pts = scatterSafeCoords(treeCount, 1500, 76, 425, cfg.id, cfg.id === 'snow' ? 68 : 60);
     const palette = cfg.id === 'snow'
-      ? [new THREE.Color('#1f514c'), new THREE.Color('#285e58'), new THREE.Color('#306b61')]
-      : [new THREE.Color('#2f8549'), new THREE.Color('#3c9956'), new THREE.Color('#4ca85d'), new THREE.Color('#62b55b')];
+      ? [new THREE.Color('#1c4d47'), new THREE.Color('#255c54'), new THREE.Color('#2f6b60')]
+      : [new THREE.Color('#297843'), new THREE.Color('#358c4f'), new THREE.Color('#459c57'), new THREE.Color('#57ab57')];
 
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, pts.length);
     const crowns = new THREE.InstancedMesh(crownGeo, crownMat, pts.length);
     let snowCaps = null;
     if (cfg.id === 'snow') {
-      const capGeo = new THREE.ConeGeometry(2.05, 4.1, 6);
-      capGeo.translate(0, 9.8, 0);
-      snowCaps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.78, flatShading: true }), pts.length);
+      const capParts = [];
+      for (const t of [tiers[1], tiers[2], tiers[3]]) {
+        const cap = new THREE.ConeGeometry(t.r * 0.82, t.h * 0.52, 7);
+        cap.rotateX(t.rx);
+        cap.rotateZ(t.rz);
+        cap.translate(0, t.y + t.h * 0.28, 0);
+        capParts.push(cap);
+      }
+      const capGeo = buildMergedGeo(capParts);
+      snowCaps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ color: '#f1f6fa', roughness: 0.72 }), pts.length);
     }
 
     pts.forEach((t, i) => {
@@ -2138,7 +2200,50 @@ function buildScenery(cfg) {
     worldGroup.add(trunks, crowns);
     if (snowCaps) {
       snowCaps.castShadow = true;
+      snowCaps.receiveShadow = true;
       worldGroup.add(snowCaps);
+    }
+
+    // Dense instanced grass blade tufts with vertex-shader wind sway on Green Valley
+    if (cfg.id === 'valley') {
+      const grassCount = isHigh ? 4200 : 1600;
+      const bladeParts = [];
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.PlaneGeometry(0.28, 1.05, 1, 3);
+        blade.translate(0, 0.525, 0);
+        // Taper top vertices inward
+        const bp = blade.attributes.position;
+        for (let vi = 0; vi < bp.count; vi++) {
+          const yNorm = bp.getY(vi) / 1.05;
+          bp.setX(vi, bp.getX(vi) * (1.0 - yNorm * 0.75));
+          bp.setZ(vi, bp.getZ(vi) + yNorm * yNorm * 0.18);
+        }
+        blade.rotateY((b * Math.PI) / 3);
+        blade.computeVertexNormals();
+        bladeParts.push(blade);
+      }
+      const tuftGeo = buildMergedGeo(bladeParts);
+      const grassMat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.85,
+        side: THREE.DoubleSide,
+      });
+      applyGrassWindSway(grassMat, grassWindUniforms);
+
+      const gPts = scatterSafeCoords(grassCount, grassCount * 3, 48, 305, 'valley', 18);
+      const grassMesh = new THREE.InstancedMesh(tuftGeo, grassMat, gPts.length);
+      const gPal = [new THREE.Color('#64ae4c'), new THREE.Color('#74bd56'), new THREE.Color('#549c42'), new THREE.Color('#84c85d')];
+      gPts.forEach((p, i) => {
+        dummy.position.set(p.x, p.y - 0.05, p.z);
+        dummy.rotation.set(0, p.rotY, 0);
+        const s = 0.75 + hash2(i * 1.7, 9.3) * 0.9;
+        dummy.scale.set(s, s * (0.8 + hash2(i, 2.2) * 0.55), s);
+        dummy.updateMatrix();
+        grassMesh.setMatrixAt(i, dummy.matrix);
+        grassMesh.setColorAt(i, gPal[i % gPal.length]);
+      });
+      grassMesh.receiveShadow = true;
+      worldGroup.add(grassMesh);
     }
 
     // Clubhouse / alpine lodge
@@ -2147,7 +2252,12 @@ function buildScenery(cfg) {
     house.rotation.y = -0.2;
     const walls = new THREE.Mesh(
       new THREE.BoxGeometry(11, 5.2, 8),
-      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#7c5339' : '#f8fafc', flatShading: true, roughness: 0.85 })
+      new THREE.MeshStandardMaterial({
+        color: cfg.id === 'snow' ? '#8c6244' : '#f8fafc',
+        map: cfg.id === 'snow' ? propPBR.bark.map : null,
+        normalMap: cfg.id === 'snow' ? propPBR.bark.normalMap : null,
+        roughness: 0.85,
+      })
     );
     walls.position.y = 2.6;
     walls.castShadow = true;
@@ -2156,7 +2266,7 @@ function buildScenery(cfg) {
 
     const roof = new THREE.Mesh(
       new THREE.ConeGeometry(8.8, 3.8, 4),
-      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#eef5fa' : '#ea580c', flatShading: true, roughness: 0.78 })
+      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#eef5fa' : '#ea580c', roughness: 0.76 })
     );
     roof.rotation.y = Math.PI / 4;
     roof.position.y = 7.1;
@@ -2165,33 +2275,33 @@ function buildScenery(cfg) {
 
     const door = new THREE.Mesh(
       new THREE.BoxGeometry(2.1, 2.8, 0.25),
-      new THREE.MeshStandardMaterial({ color: '#334155', flatShading: true })
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7 })
     );
     door.position.set(-1.5, 1.4, -4.05);
     house.add(door);
 
     const win = new THREE.Mesh(
       new THREE.BoxGeometry(3.2, 1.6, 0.25),
-      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#fde68a' : '#38bdf8', flatShading: true, roughness: 0.2 })
+      new THREE.MeshPhysicalMaterial({ color: cfg.id === 'snow' ? '#fde68a' : '#38bdf8', roughness: 0.12, clearcoat: 1.0 })
     );
     win.position.set(2.2, 2.8, -4.05);
     house.add(win);
     worldGroup.add(house);
 
-    // Parked utility van (orange/red snowcat look on Snow Peaks, yellow on Valley)
+    // Parked utility van
     const van = new THREE.Group();
     van.position.set(57, 0, -14);
     van.rotation.y = 0.65;
     const vanBody = new THREE.Mesh(
       new THREE.BoxGeometry(2.3, 2.1, 4.8),
-      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#ef4444' : '#facc15', flatShading: true, roughness: 0.55 })
+      new THREE.MeshPhysicalMaterial({ color: cfg.id === 'snow' ? '#ef4444' : '#facc15', roughness: 0.35, clearcoat: 0.6 })
     );
     vanBody.position.y = 1.45;
     vanBody.castShadow = true;
     van.add(vanBody);
-    const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 8);
+    const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 10);
     wheelGeo.rotateZ(Math.PI / 2);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', flatShading: true });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.9 });
     for (const [wx, wz] of [[-1.12, -1.4], [1.12, -1.4], [-1.12, 1.4], [1.12, 1.4]]) {
       const w = new THREE.Mesh(wheelGeo, wheelMat);
       w.position.set(wx, 0.45, wz);
@@ -2199,46 +2309,76 @@ function buildScenery(cfg) {
     }
     worldGroup.add(van);
   } else if (cfg.id === 'desert') {
-    // Low-poly saguaro cacti + sandstone rock boulders!
-    const cactiPts = scatterSafeCoords(95, 900, 74, 380, 'desert', 42);
-    const cactusMat = new THREE.MeshStandardMaterial({ color: '#4d7c47', roughness: 0.88, flatShading: true });
-    const stemGeo = new THREE.CylinderGeometry(0.55, 0.65, 6.2, 6);
-    stemGeo.translate(0, 3.1, 0);
-    const armGeo = new THREE.CylinderGeometry(0.36, 0.42, 2.3, 6);
-
-    const cactiGroup = new THREE.Group();
-    cactiPts.forEach((p) => {
-      const c = new THREE.Group();
-      c.position.set(p.x, p.y - 0.15, p.z);
-      c.rotation.y = p.rotY;
-      c.scale.setScalar(p.scale * 0.95);
-      const stem = new THREE.Mesh(stemGeo, cactusMat);
-      stem.castShadow = true;
-      c.add(stem);
-      const armL = new THREE.Mesh(armGeo, cactusMat);
-      armL.position.set(-0.95, 3.6, 0);
-      armL.rotation.z = 0.65;
-      armL.castShadow = true;
-      c.add(armL);
-      const armR = new THREE.Mesh(armGeo, cactusMat);
-      armR.position.set(0.95, 2.9, 0);
-      armR.rotation.z = -0.65;
-      armR.castShadow = true;
-      c.add(armR);
-      cactiGroup.add(c);
+    // Instanced procedural saguaro cacti (stem + 2 arms merged into 1 draw call)
+    const stem = new THREE.CylinderGeometry(0.52, 0.66, 6.2, 8);
+    stem.translate(0, 3.1, 0);
+    const armL = new THREE.CylinderGeometry(0.34, 0.42, 2.3, 7);
+    armL.rotateZ(0.65);
+    armL.translate(-0.95, 3.6, 0);
+    const armR = new THREE.CylinderGeometry(0.34, 0.42, 2.3, 7);
+    armR.rotateZ(-0.65);
+    armR.translate(0.95, 2.9, 0);
+    const cactusGeo = buildMergedGeo([stem, armL, armR]);
+    const cactusMat = new THREE.MeshStandardMaterial({
+      color: '#4f7d48',
+      roughness: 0.86,
+      normalMap: propPBR.bark.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
     });
-    worldGroup.add(cactiGroup);
 
-    // Instanced sandstone rocks & low boulders
-    const rockPts = scatterSafeCoords(75, 700, 68, 400, 'desert', 55);
-    const rockGeo = new THREE.DodecahedronGeometry(3.2, 0);
-    const rockMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94, flatShading: true });
+    const cactiPts = scatterSafeCoords(isHigh ? 110 : 75, 1000, 74, 385, 'desert', 42);
+    const cactiMesh = new THREE.InstancedMesh(cactusGeo, cactusMat, cactiPts.length);
+    cactiPts.forEach((p, i) => {
+      dummy.position.set(p.x, p.y - 0.15, p.z);
+      dummy.rotation.set(0, p.rotY, 0);
+      dummy.scale.setScalar(p.scale * 0.95);
+      dummy.updateMatrix();
+      cactiMesh.setMatrixAt(i, dummy.matrix);
+    });
+    cactiMesh.castShadow = true;
+    cactiMesh.receiveShadow = true;
+    worldGroup.add(cactiMesh);
+
+    // Desert dry scrub bushes with wind sway
+    const scrubParts = [];
+    for (let b = 0; b < 5; b++) {
+      const twig = new THREE.ConeGeometry(0.35, 1.5, 5);
+      twig.translate(0, 0.75, 0);
+      twig.rotateZ((b - 2) * 0.28);
+      twig.rotateY(b * 1.25);
+      scrubParts.push(twig);
+    }
+    const scrubGeo = buildMergedGeo(scrubParts);
+    const scrubMat = new THREE.MeshStandardMaterial({ color: '#9c8b58', roughness: 0.92 });
+    applyGrassWindSway(scrubMat, grassWindUniforms);
+    const scrubPts = scatterSafeCoords(isHigh ? 480 : 220, 1400, 56, 320, 'desert', 24);
+    const scrubMesh = new THREE.InstancedMesh(scrubGeo, scrubMat, scrubPts.length);
+    scrubPts.forEach((p, i) => {
+      dummy.position.set(p.x, p.y - 0.08, p.z);
+      dummy.rotation.set(0, p.rotY, 0);
+      dummy.scale.setScalar(0.6 + hash2(i, 3.3) * 0.7);
+      dummy.updateMatrix();
+      scrubMesh.setMatrixAt(i, dummy.matrix);
+    });
+    scrubMesh.castShadow = true;
+    worldGroup.add(scrubMesh);
+
+    // Instanced sandstone rocks & low boulders with procedural rock PBR
+    const rockPts = scatterSafeCoords(isHigh ? 95 : 65, 800, 68, 405, 'desert', 55);
+    const rockGeo = new THREE.DodecahedronGeometry(3.2, 1);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: propPBR.rock.map,
+      normalMap: propPBR.rock.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughness: 0.92,
+    });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockPts.length);
-    const rockPal = [new THREE.Color('#b86b3f'), new THREE.Color('#c97f4c'), new THREE.Color('#9f5834')];
+    const rockPal = [new THREE.Color('#c97d4f'), new THREE.Color('#d88f5b'), new THREE.Color('#ad643e')];
     rockPts.forEach((p, i) => {
-      dummy.position.set(p.x, p.y + 0.8 * p.scale, p.z);
+      dummy.position.set(p.x, p.y + 0.6 * p.scale, p.z);
       dummy.rotation.set(hash2(i, 1) * 2, p.rotY, hash2(i, 2) * 1.4);
-      dummy.scale.set(p.scale * 1.4, p.scale * 0.72, p.scale * 1.2);
+      dummy.scale.set(p.scale * 1.45, p.scale * 0.68, p.scale * 1.25);
       dummy.updateMatrix();
       rocks.setMatrixAt(i, dummy.matrix);
       rocks.setColorAt(i, rockPal[i % rockPal.length]);
@@ -2247,61 +2387,76 @@ function buildScenery(cfg) {
     rocks.receiveShadow = true;
     worldGroup.add(rocks);
   } else if (cfg.id === 'island') {
-    // Tropical sandy island: curved palm trees around the shore + beach hut + wooden pier!
-    const palmMatTrunk = new THREE.MeshStandardMaterial({ color: '#a17347', roughness: 0.92, flatShading: true });
-    const palmMatLeaf = new THREE.MeshStandardMaterial({ color: '#2ea85a', roughness: 0.8, flatShading: true, side: THREE.DoubleSide });
-    const leafGeo = new THREE.ConeGeometry(1.15, 5.4, 4);
-    leafGeo.scale(1, 1, 0.25);
-    leafGeo.rotateX(Math.PI / 2 - 0.35);
-    leafGeo.translate(0, 0, 2.5);
+    // Tropical sandy island: instanced curved palm trees with bark PBR + lush 6-frond crowns
+    const seg1 = new THREE.CylinderGeometry(0.42, 0.62, 4.8, 7);
+    seg1.rotateX(0.16);
+    seg1.translate(0, 2.3, 0.35);
+    const seg2 = new THREE.CylinderGeometry(0.28, 0.42, 4.8, 7);
+    seg2.rotateX(0.32);
+    seg2.translate(0, 6.4, 1.35);
+    const palmTrunkGeo = buildMergedGeo([seg1, seg2]);
+    const palmMatTrunk = new THREE.MeshStandardMaterial({
+      color: '#b8895e',
+      map: propPBR.bark.map,
+      normalMap: propPBR.bark.normalMap,
+      roughness: 0.92,
+    });
+
+    const frondParts = [];
+    for (let f = 0; f < 6; f++) {
+      const leaf = new THREE.PlaneGeometry(1.4, 5.4, 2, 4);
+      leaf.translate(0, 2.7, 0);
+      const lp = leaf.attributes.position;
+      for (let vi = 0; vi < lp.count; vi++) {
+        const t = lp.getY(vi) / 5.4;
+        lp.setX(vi, lp.getX(vi) * Math.sin(t * Math.PI) * 1.05);
+        lp.setZ(vi, -t * t * 1.45);
+      }
+      leaf.rotateX(Math.PI / 2 - 0.12);
+      leaf.rotateY((f / 6) * Math.PI * 2);
+      leaf.translate(0, 8.6, 2.0);
+      leaf.computeVertexNormals();
+      frondParts.push(leaf);
+    }
+    const palmCrownGeo = buildMergedGeo(frondParts);
+    const palmMatLeaf = new THREE.MeshStandardMaterial({ color: '#33b361', roughness: 0.68, side: THREE.DoubleSide });
 
     const palmCoords = [];
-    for (let i = 0; i < 24; i++) {
-      const ang = (i / 24) * Math.PI * 2 + (hash2(i, 3.1) - 0.5) * 0.18;
+    for (let i = 0; i < 26; i++) {
+      const ang = (i / 26) * Math.PI * 2 + (hash2(i, 3.1) - 0.5) * 0.18;
       const rx = 52 + hash2(i, 8.2) * 14;
       const rz = 78 + hash2(i, 4.9) * 18;
       const px = Math.cos(ang) * rx;
       const pz = Math.sin(ang) * rz;
-      if (Math.abs(px) < 28 && pz > 60) continue; // keep approach clear
-      if (Math.abs(px) < 50 && pz < -65) continue; // keep banner clear
+      if (Math.abs(px) < 28 && pz > 60) continue;
+      if (Math.abs(px) < 50 && pz < -65) continue;
       const py = getTerrainHeight(px, pz, 'island');
       if (py < -0.1) continue;
-      palmCoords.push({ px, py, pz, s: 0.82 + hash2(i, 1.7) * 0.48, rot: ang + Math.PI });
+      palmCoords.push({ px, py, pz, s: 0.85 + hash2(i, 1.7) * 0.48, rot: ang + Math.PI });
     }
 
-    palmCoords.forEach((p) => {
-      const g = new THREE.Group();
-      g.position.set(p.px, p.py - 0.1, p.pz);
-      g.rotation.y = p.rot;
-      g.scale.setScalar(p.s);
-
-      // Gently curved low-poly trunk
-      const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 4.8, 6), palmMatTrunk);
-      seg1.position.set(0, 2.3, 0);
-      seg1.rotation.x = 0.18;
-      seg1.castShadow = true;
-      g.add(seg1);
-
-      const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4.8, 6), palmMatTrunk);
-      seg2.position.set(0, 6.4, 1.0);
-      seg2.rotation.x = 0.3;
-      seg2.castShadow = true;
-      g.add(seg2);
-
-      const crown = new THREE.Group();
-      crown.position.set(0, 8.5, 1.65);
-      for (let f = 0; f < 6; f++) {
-        const frond = new THREE.Mesh(leafGeo, palmMatLeaf);
-        frond.rotation.y = (f / 6) * Math.PI * 2;
-        frond.castShadow = true;
-        crown.add(frond);
-      }
-      g.add(crown);
-      worldGroup.add(g);
+    const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, palmMatTrunk, palmCoords.length);
+    const palmCrowns = new THREE.InstancedMesh(palmCrownGeo, palmMatLeaf, palmCoords.length);
+    palmCoords.forEach((p, i) => {
+      dummy.position.set(p.px, p.py - 0.1, p.pz);
+      dummy.rotation.set(0, p.rot, 0);
+      dummy.scale.setScalar(p.s);
+      dummy.updateMatrix();
+      palmTrunks.setMatrixAt(i, dummy.matrix);
+      palmCrowns.setMatrixAt(i, dummy.matrix);
     });
+    palmTrunks.castShadow = true;
+    palmCrowns.castShadow = true;
+    palmCrowns.receiveShadow = true;
+    worldGroup.add(palmTrunks, palmCrowns);
 
     // Small tropical wooden dock extending into the turquoise lagoon
-    const pierMat = new THREE.MeshStandardMaterial({ color: '#b48a64', roughness: 0.92, flatShading: true });
+    const pierMat = new THREE.MeshStandardMaterial({
+      color: '#b48a64',
+      map: propPBR.bark.map,
+      normalMap: propPBR.bark.normalMap,
+      roughness: 0.9,
+    });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.45, 22), pierMat);
     deck.position.set(66, 0.35, -18);
     deck.rotation.y = Math.PI / 2;
@@ -2410,30 +2565,42 @@ function buildPromoBanner(cfg) {
 
 function buildClouds(cfg) {
   clouds = [];
-  const mat = new THREE.MeshStandardMaterial({
-    color: cfg.cloudColor,
-    roughness: 0.95,
-    flatShading: true,
-    transparent: true,
-    opacity: cfg.cloudOp,
-  });
+  const puffTex = createCloudPuffTexture();
+  const sunTint = new THREE.Color(cfg.cloudColor).lerp(new THREE.Color(cfg.sun.disc), 0.35);
+  const shadeTint = new THREE.Color(cfg.cloudColor).lerp(new THREE.Color(cfg.hemi.ground), 0.28);
 
-  for (let i = 0; i < 20; i++) {
+  const bankCount = qualityMode === 'high' ? 22 : 14;
+  for (let i = 0; i < bankCount; i++) {
     const g = new THREE.Group();
-    const puffs = 3 + (i % 3);
+    const puffs = qualityMode === 'high' ? 7 + (i % 4) : 5 + (i % 3);
+
     for (let j = 0; j < puffs; j++) {
-      const r = 7 + hash2(i * 5 + j, 3.1) * 9;
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), mat);
-      puff.position.set((j - (puffs - 1) / 2) * 10, (hash2(i, j * 7) - 0.5) * 3.5, (hash2(j, i * 3) - 0.5) * 6);
-      puff.scale.set(1.25, 0.62, 1.0);
+      const isTop = j % 2 === 0;
+      const mat = new THREE.SpriteMaterial({
+        map: puffTex,
+        color: isTop ? sunTint : shadeTint,
+        transparent: true,
+        opacity: Math.min(0.86, cfg.cloudOp * (isTop ? 0.92 : 0.72)),
+        depthWrite: false,
+      });
+      const puff = new THREE.Sprite(mat);
+      const r = (18 + hash2(i * 5 + j, 3.1) * 22);
+      puff.scale.set(r * 1.45, r * 0.78, 1);
+      puff.position.set(
+        (j - (puffs - 1) / 2) * 11 + (hash2(j, i * 2) - 0.5) * 10,
+        (isTop ? 3.5 : -2.5) + (hash2(i, j * 7) - 0.5) * 4.0,
+        (hash2(j, i * 3) - 0.5) * 16
+      );
       g.add(puff);
     }
-    const cx = (hash2(i * 2.1, 4.4) - 0.5) * 980;
-    const cy = 148 + hash2(i * 6.3, 1.7) * 78;
-    const cz = (hash2(i * 8.9, 5.2) - 0.5) * 980;
+
+    // Place cloud banks across the glide corridor (y = 85..175m) so the player flies near/above them
+    const cx = (hash2(i * 2.1, 4.4) - 0.5) * 920;
+    const cy = 86 + hash2(i * 6.3, 1.7) * 88;
+    const cz = (hash2(i * 8.9, 5.2) - 0.5) * 920;
     g.position.set(cx, cy, cz);
     worldGroup.add(g);
-    clouds.push({ group: g, speedScale: 0.8 + (i % 5) * 0.14 });
+    clouds.push({ group: g, speedScale: 0.75 + (i % 5) * 0.14 });
   }
 }
 
@@ -2486,9 +2653,28 @@ function buildParaglider() {
   const halfSpan = 5.1;
   const arcDrop = 1.48;
 
-  const matCoral = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.55, flatShading: true, side: THREE.DoubleSide });
-  const matIvory = new THREE.MeshStandardMaterial({ color: '#fffdf5', roughness: 0.58, flatShading: true, side: THREE.DoubleSide });
-  const matTeal = new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.55, flatShading: true, side: THREE.DoubleSide });
+  const coralPBR = createRipstopNylonPBR('#f97316', maxAnisotropy);
+  const ivoryPBR = createRipstopNylonPBR('#fffdf5', maxAnisotropy);
+  const tealPBR = createRipstopNylonPBR('#0f766e', maxAnisotropy);
+
+  const makeCanopyMat = (pbr) => new THREE.MeshPhysicalMaterial({
+    map: pbr.map,
+    roughnessMap: pbr.roughnessMap,
+    normalMap: pbr.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.62,
+    metalness: 0.0,
+    sheen: 0.45,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color('#fff7ed'),
+    transmission: 0.14,
+    thickness: 0.22,
+    side: THREE.DoubleSide,
+  });
+
+  const matCoral = makeCanopyMat(coralPBR);
+  const matIvory = makeCanopyMat(ivoryPBR);
+  const matTeal = makeCanopyMat(tealPBR);
 
   const spanX = (u) => u * halfSpan;
   const arcY = (u) => -u * u * arcDrop;
@@ -2532,8 +2718,21 @@ function buildParaglider() {
       x0, y0, leZ0,   x0, y0 - 0.04, teZ0,   x1, y1 - 0.04, teZ1,
     ]);
 
+    const uvs = new Float32Array([
+      // Front upper
+      0, 0,  1, 0,  1, 0.5,
+      0, 0,  1, 0.5,  0, 0.5,
+      // Rear upper
+      0, 0.5,  1, 0.5,  1, 1,
+      0, 0.5,  1, 1,  0, 1,
+      // Lower surface
+      0, 0,  1, 1,  1, 0,
+      0, 0,  0, 1,  1, 1,
+    ]);
+
     const cellGeo = new THREE.BufferGeometry();
     cellGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    cellGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     cellGeo.computeVertexNormals();
 
     let mat = matIvory;
@@ -2579,15 +2778,61 @@ function buildParaglider() {
   pilotGroup.position.set(0, -1.92, 0.14);
   root.add(pilotGroup);
 
-  const jacketMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.72, flatShading: true });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.62, flatShading: true });
-  const packMat = new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.62, flatShading: true });
-  const skinMat = new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.78, flatShading: true });
-  const gloveMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.65, flatShading: true });
-  const helmetMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.35, flatShading: true });
-  const visorMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.15, metalness: 0.4, flatShading: true });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85, flatShading: true });
-  const bootMat = new THREE.MeshStandardMaterial({ color: '#1e1b18', roughness: 0.8, flatShading: true });
+  const pilotPBR = createPilotPBR(maxAnisotropy);
+  const jacketMat = new THREE.MeshStandardMaterial({
+    color: '#283548',
+    map: pilotPBR.suit.map,
+    roughnessMap: pilotPBR.suit.roughnessMap,
+    normalMap: pilotPBR.suit.normalMap,
+    normalScale: new THREE.Vector2(0.7, 0.7),
+    roughness: 0.78,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: '#f97316',
+    map: pilotPBR.strap.map,
+    normalMap: pilotPBR.strap.normalMap,
+    roughness: 0.62,
+  });
+  const packMat = new THREE.MeshStandardMaterial({
+    color: '#0ea5e9',
+    map: pilotPBR.strap.map,
+    normalMap: pilotPBR.strap.normalMap,
+    roughness: 0.65,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.74 });
+  const gloveMat = new THREE.MeshStandardMaterial({
+    color: '#1e1b18',
+    map: pilotPBR.leather.map,
+    normalMap: pilotPBR.leather.normalMap,
+    roughness: 0.55,
+  });
+  const helmetMat = new THREE.MeshPhysicalMaterial({
+    color: '#f8fafc',
+    roughness: 0.22,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
+  });
+  const visorMat = new THREE.MeshPhysicalMaterial({
+    color: '#0b1322',
+    roughness: 0.08,
+    metalness: 0.65,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    reflectivity: 1.0,
+  });
+  const pantsMat = new THREE.MeshStandardMaterial({
+    color: '#3b4a5e',
+    map: pilotPBR.suit.map,
+    roughnessMap: pilotPBR.suit.roughnessMap,
+    normalMap: pilotPBR.suit.normalMap,
+    roughness: 0.82,
+  });
+  const bootMat = new THREE.MeshStandardMaterial({
+    color: '#241e19',
+    map: pilotPBR.leather.map,
+    normalMap: pilotPBR.leather.normalMap,
+    roughness: 0.52,
+  });
 
   // Harness/backpack pod + lower seat cushion + reserve chute pack
   const pod = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.72), packMat);
@@ -3680,16 +3925,11 @@ function updateEnvironment(dt) {
     state.windAngle = Math.atan2(state.windX, -state.windZ);
   }
 
-  // Subtle animated turquoise waves on Ocean Island
-  if (waterMesh && waterBaseY) {
-    waterMesh.position.y = WATER_LEVEL + Math.sin(t * 1.2) * 0.08;
-    const wPos = waterMesh.geometry.attributes.position;
-    if (Math.floor(t * 12) % 2 === 0) {
-      for (let i = 0; i < wPos.count; i += 2) {
-        wPos.setY(i, waterBaseY[i] + Math.sin(t * 1.8 + i * 0.35) * 0.12);
-      }
-      wPos.needsUpdate = true;
-    }
+  // Update wind-sway grass & GLSL Gerstner ocean shader uniforms
+  grassWindUniforms.uTime.value = t;
+  grassWindUniforms.uWindDir.value.set(state.windX, state.windZ);
+  if (waterMesh && waterMesh.material && waterMesh.material.uniforms) {
+    waterMesh.material.uniforms.uTime.value = t;
   }
 
   // Subtle glowing flicker on Sunset Desert runway flares
@@ -3811,6 +4051,9 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.setSize(w, h);
+  godRayPass.uniforms.uAspect.value = w / Math.max(1, h);
   if (state.mode === 'flying') {
     touchControlsEl.classList.toggle('hidden', !shouldShowTouch());
   }
@@ -3818,6 +4061,10 @@ window.addEventListener('resize', () => {
 
 let lastFrame = performance.now();
 let hudAccum = 0;
+const _tmpCamForward = new THREE.Vector3();
+const _tmpSunDir = new THREE.Vector3();
+const _tmpSunProj = new THREE.Vector3();
+const _tmpLookTarget = new THREE.Vector3();
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -3833,13 +4080,59 @@ function animate(now) {
   updateCamera(dt);
   updateEnvironment(dt);
 
+  // Dynamic shadow frustum tracking player + runway
+  const [sx, sy, sz] = currentMap.sun.pos;
+  const focusX = state.mode === 'flying' ? state.x * 0.45 : 0;
+  const focusZ = state.mode === 'flying' ? state.z * 0.45 : 0;
+  sunLight.target.position.set(focusX, 0, focusZ);
+  sunLight.target.updateMatrixWorld();
+  sunLight.position.set(focusX + sx, sy, focusZ + sz);
+
+  // Real-time planar reflection pass for Ocean Island
+  if (currentMap.hasWater && waterMesh && camera.position.y > WATER_LEVEL + 0.2) {
+    waterMesh.visible = false;
+    reflectionCamera.fov = camera.fov;
+    reflectionCamera.aspect = camera.aspect;
+    reflectionCamera.near = camera.near;
+    reflectionCamera.far = camera.far;
+    reflectionCamera.updateProjectionMatrix();
+
+    reflectionCamera.position.set(camera.position.x, 2 * WATER_LEVEL - camera.position.y, camera.position.z);
+    _tmpLookTarget.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position);
+    _tmpLookTarget.y = 2 * WATER_LEVEL - _tmpLookTarget.y;
+    reflectionCamera.up.set(0, 1, 0);
+    reflectionCamera.lookAt(_tmpLookTarget);
+    reflectionCamera.updateMatrixWorld();
+
+    reflectionTextureMatrix.copy(reflectionBiasMatrix)
+      .multiply(reflectionCamera.projectionMatrix)
+      .multiply(reflectionCamera.matrixWorldInverse);
+    waterMesh.material.uniforms.uTextureMatrix.value.copy(reflectionTextureMatrix);
+
+    const prevTarget = renderer.getRenderTarget();
+    renderer.setRenderTarget(reflectionRT);
+    renderer.clear();
+    renderer.render(scene, reflectionCamera);
+    renderer.setRenderTarget(prevTarget);
+    waterMesh.visible = true;
+  }
+
+  // Update projected sun coordinates for God Rays & Anamorphic Lens Flare
+  _tmpSunDir.copy(sunDiscMesh.position).sub(camera.position).normalize();
+  _tmpCamForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  const sunFacing = clamp(_tmpCamForward.dot(_tmpSunDir), 0, 1);
+  _tmpSunProj.copy(sunDiscMesh.position).project(camera);
+  godRayPass.uniforms.uSunScreen.value.set(_tmpSunProj.x * 0.5 + 0.5, _tmpSunProj.y * 0.5 + 0.5);
+  godRayPass.uniforms.uSunVisible.value = _tmpSunProj.z < 1.0 ? Math.pow(sunFacing, 1.4) : 0.0;
+  godRayPass.uniforms.uSunTint.value.set(currentMap.sun.color);
+
   hudAccum += dt;
   if (hudAccum >= 0.05) {
     hudAccum = 0;
     updateHud();
   }
 
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 // Initialize title screen live over the sunlit valley!
