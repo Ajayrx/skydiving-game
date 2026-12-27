@@ -61,6 +61,13 @@
 
       <!-- Action Buttons (Row 2 right on mobile: never clipped!) -->
       <div class="hud-actions">
+        <button id="btn-map-hud" class="icon-btn" type="button" aria-label="Switch map" title="Switch map (M)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
+            <line x1="8" y1="2" x2="8" y2="18" />
+            <line x1="16" y1="6" x2="16" y2="22" />
+          </svg>
+        </button>
 
         <button id="btn-leaderboard-hud" class="icon-btn" type="button" aria-label="Leaderboard" title="Leaderboard (L)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -194,6 +201,26 @@
             <span class="manifest-lbl">TIE-BREAK</span>
             <span class="manifest-val">LOW TRIES</span>
           </div>
+        </div>
+
+        <!-- Compact 4-Map Selector Strip -->
+        <div class="map-selector-bar" role="radiogroup" aria-label="Select map">
+          <button type="button" class="map-pill active" data-map="valley" aria-pressed="true">
+            <span class="map-dot map-dot-valley" aria-hidden="true"></span>
+            <span>Valley</span>
+          </button>
+          <button type="button" class="map-pill" data-map="desert" aria-pressed="false">
+            <span class="map-dot map-dot-desert" aria-hidden="true"></span>
+            <span>Desert</span>
+          </button>
+          <button type="button" class="map-pill" data-map="snow" aria-pressed="false">
+            <span class="map-dot map-dot-snow" aria-hidden="true"></span>
+            <span>Snow</span>
+          </button>
+          <button type="button" class="map-pill" data-map="island" aria-pressed="false">
+            <span class="map-dot map-dot-island" aria-hidden="true"></span>
+            <span>Island</span>
+          </button>
         </div>
       </div>
 
@@ -363,6 +390,46 @@
           <span class="lb-my-meta" id="lb-player-note">Jump to claim your rank</span>
         </div>
         <button id="btn-change-name" class="lb-link-btn" type="button">Edit name</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Map Switcher Overlay (opened from HUD map icon) -->
+  <div id="map-picker-overlay" class="overlay overlay-map-picker hidden" role="dialog" aria-modal="true" aria-labelledby="map-picker-title">
+    <div class="map-picker-card">
+      <div class="map-picker-head">
+        <div>
+          <span class="map-picker-eyebrow">SELECT DROPZONE</span>
+          <h3 id="map-picker-title">Choose Map</h3>
+        </div>
+        <button id="btn-map-close" class="lb-close" type="button" aria-label="Close map selector">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="map-picker-grid">
+        <button type="button" class="map-card active" data-map="valley">
+          <span class="map-card-swatch swatch-valley"></span>
+          <span class="map-card-name">Green Valley</span>
+          <span class="map-card-meta">Meadow · Gentle wind</span>
+        </button>
+        <button type="button" class="map-card" data-map="desert">
+          <span class="map-card-swatch swatch-desert"></span>
+          <span class="map-card-name">Sunset Desert</span>
+          <span class="map-card-meta">Dunes · Gusty crosswind</span>
+        </button>
+        <button type="button" class="map-card" data-map="snow">
+          <span class="map-card-swatch swatch-snow"></span>
+          <span class="map-card-name">Snow Peaks</span>
+          <span class="map-card-meta">Alpine · Strong drift</span>
+        </button>
+        <button type="button" class="map-card" data-map="island">
+          <span class="map-card-swatch swatch-island"></span>
+          <span class="map-card-name">Ocean Island</span>
+          <span class="map-card-meta">Sandbar · Water hazard</span>
+        </button>
       </div>
     </div>
   </div>

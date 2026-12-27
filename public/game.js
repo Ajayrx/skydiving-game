@@ -10,8 +10,157 @@ const STORAGE_MUTE = 'flare_muted_v1';
 const STORAGE_NAME = 'skydiving_player_name_v1';
 const STORAGE_PLAYER_ID = 'skydiving_player_id_v1';
 const STORAGE_TRIES = 'skydiving_tries_v1';
+const STORAGE_MAP = 'skydiving_selected_map_v1';
 const FIREBASE_DB_URL = 'https://skydive-dc0d3-default-rtdb.asia-southeast1.firebasedatabase.app';
 const LEADERBOARD_API = `${FIREBASE_DB_URL}/leaderboard.json`;
+
+// ============================================================
+// Procedural Low-Poly Multi-Map Config
+// ============================================================
+const WATER_LEVEL = -0.35;
+
+const MAPS = {
+  valley: {
+    id: 'valley',
+    name: 'Green Valley',
+    short: 'VAL',
+    bg: '#9ad0f8',
+    fogColor: '#c8e5fb',
+    fogNear: 340,
+    fogFar: 1080,
+    exposure: 1.06,
+    sky: {
+      top: '#3580d4',
+      mid: '#77bdf6',
+      horizon: '#dcf1ff',
+      ground: '#a4d4a0',
+    },
+    sun: { color: '#fff5dc', intensity: 1.85, pos: [160, 210, 120], disc: '#fffbe6', halo: '#fff4c2', haloOp: 0.25 },
+    hemi: { sky: '#d9f0ff', ground: '#6da155', intensity: 0.92 },
+    fill: { color: '#93c5fd', intensity: 0.42 },
+    cloudColor: '#ffffff',
+    cloudOp: 0.94,
+    apronColor: '#d6cfa8',
+    runwayBg: '#364152',
+    runwayLine: '#f8fafc',
+    padOuterRim: '#273244',
+    padColors: ['#f8fafc', '#ef4444', '#f8fafc', '#f59e0b', '#ef4444', '#111827'],
+    crossColor: '#ffffff',
+    crossOutline: '#0f172a',
+    wind: { crossMin: 1.0, crossMax: 4.2, headRange: 1.5, gustAmp: 0.25 },
+    hasWater: false,
+  },
+  desert: {
+    id: 'desert',
+    name: 'Sunset Desert',
+    short: 'DES',
+    bg: '#f2a461',
+    fogColor: '#f6b87c',
+    fogNear: 280,
+    fogFar: 980,
+    exposure: 1.08,
+    sky: {
+      top: '#3b2454',
+      mid: '#d46c43',
+      horizon: '#ffd085',
+      ground: '#c78c4b',
+    },
+    sun: { color: '#ffd08a', intensity: 2.05, pos: [180, 92, -260], disc: '#fff0bf', halo: '#ff9f43', haloOp: 0.36 },
+    hemi: { sky: '#ffbe82', ground: '#b56e35', intensity: 0.85 },
+    fill: { color: '#f4a261', intensity: 0.38 },
+    cloudColor: '#ffd9b3',
+    cloudOp: 0.86,
+    apronColor: '#c98e4c',
+    runwayBg: '#5a4232',
+    runwayLine: '#fde68a',
+    padOuterRim: '#3b2416',
+    padColors: ['#fef3c7', '#dc2626', '#fef3c7', '#f59e0b', '#b91c1c', '#1c1917'],
+    crossColor: '#fef9c3',
+    crossOutline: '#292524',
+    wind: { crossMin: 2.2, crossMax: 5.4, headRange: 1.9, gustAmp: 1.45 },
+    hasWater: false,
+  },
+  snow: {
+    id: 'snow',
+    name: 'Snow Peaks',
+    short: 'SNO',
+    bg: '#c7e3f7',
+    fogColor: '#dcecf8',
+    fogNear: 300,
+    fogFar: 980,
+    exposure: 1.02,
+    sky: {
+      top: '#1e4e8c',
+      mid: '#6fb1e6',
+      horizon: '#e8f4fc',
+      ground: '#cbd5e1',
+    },
+    sun: { color: '#f0f8ff', intensity: 1.75, pos: [-160, 195, 130], disc: '#ffffff', halo: '#bae6fd', haloOp: 0.28 },
+    hemi: { sky: '#e0f2fe', ground: '#94a3b8', intensity: 0.98 },
+    fill: { color: '#7dd3fc', intensity: 0.45 },
+    cloudColor: '#f8fafc',
+    cloudOp: 0.92,
+    apronColor: '#64748b',
+    runwayBg: '#18202c',
+    runwayLine: '#ffffff',
+    padOuterRim: '#0f172a',
+    padColors: ['#1e293b', '#ef4444', '#ffffff', '#ef4444', '#ffffff', '#dc2626'],
+    crossColor: '#ffffff',
+    crossOutline: '#0f172a',
+    wind: { crossMin: 2.9, crossMax: 6.4, headRange: 2.2, gustAmp: 1.35 },
+    hasWater: false,
+  },
+  island: {
+    id: 'island',
+    name: 'Ocean Island',
+    short: 'ISL',
+    bg: '#66d1f0',
+    fogColor: '#bfeefa',
+    fogNear: 360,
+    fogFar: 1120,
+    exposure: 1.07,
+    sky: {
+      top: '#0c7bc7',
+      mid: '#57c5ee',
+      horizon: '#dcf9ff',
+      ground: '#0ea5a4',
+    },
+    sun: { color: '#fff8e1', intensity: 1.9, pos: [140, 225, 100], disc: '#fffde7', halo: '#bae6fd', haloOp: 0.25 },
+    hemi: { sky: '#d4f6ff', ground: '#22b8b3', intensity: 0.96 },
+    fill: { color: '#67e8f9', intensity: 0.44 },
+    cloudColor: '#ffffff',
+    cloudOp: 0.93,
+    apronColor: '#eed69e',
+    runwayBg: '#475569',
+    runwayLine: '#ffffff',
+    padOuterRim: '#0f766e',
+    padColors: ['#f8fafc', '#0d9488', '#f8fafc', '#f59e0b', '#ef4444', '#0f172a'],
+    crossColor: '#ffffff',
+    crossOutline: '#0f172a',
+    wind: { crossMin: 0.8, crossMax: 3.8, headRange: 1.2, gustAmp: 0.45 },
+    hasWater: true,
+  },
+};
+
+const VALID_MAP_IDS = new Set(Object.keys(MAPS));
+
+function loadSelectedMap() {
+  try {
+    const saved = localStorage.getItem(STORAGE_MAP);
+    return saved && VALID_MAP_IDS.has(saved) ? saved : 'valley';
+  } catch {
+    return 'valley';
+  }
+}
+
+function saveSelectedMap(mapId) {
+  try {
+    localStorage.setItem(STORAGE_MAP, mapId);
+  } catch {}
+}
+
+let currentMapId = loadSelectedMap();
+let currentMap = MAPS[currentMapId];
 
 // Easy-to-edit promo banner copy (hillside billboard beyond the runway)
 // Exact proportion requested: line 1 font = 20, line 2 font = 5 (4:1 ratio!)
@@ -91,6 +240,11 @@ const btnMute = document.getElementById('btn-mute');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 const btnRestartHud = document.getElementById('btn-restart-hud');
+const btnMapHud = document.getElementById('btn-map-hud');
+const mapPickerOverlay = document.getElementById('map-picker-overlay');
+const btnMapClose = document.getElementById('btn-map-close');
+const mapPills = Array.from(document.querySelectorAll('.map-pill'));
+const mapCards = Array.from(document.querySelectorAll('.map-card'));
 
 const btnLeaderboardHud = document.getElementById('btn-leaderboard-hud');
 const btnLeaderboardStart = document.getElementById('btn-leaderboard-start');
@@ -417,7 +571,7 @@ const leaderboard = {
     return (Number(a.distance) || 0) - (Number(b.distance) || 0);
   },
 
-  // Aggregate raw Firebase records into unique skydivers, total attempts & perfect 1000s
+  // Aggregate raw Firebase records into unique skydivers, total attempts & perfect 1000s (single global board)
   processRecords(rawData) {
     if (!rawData || typeof rawData !== 'object') {
       return {
@@ -435,22 +589,15 @@ const leaderboard = {
     for (const r of records) {
       const cleanName = String(r.name || 'PILOT').trim().toUpperCase().slice(0, 16) || 'PILOT';
       const key = r.id ? String(r.id) : `name:${cleanName}`;
-      const score = Math.round(clamp(Number(r.score) || 0, 0, 1000));
-      const distance = Number(Number(r.distance || 0).toFixed(1));
-      const speed = Number(Number(r.speed ?? r.sinkSpeed ?? 0).toFixed(1));
-      const recTries = Math.max(1, Math.round(Number(r.tries) || 1));
-      const country = typeof r.country === 'string' ? r.country.toUpperCase().slice(0, 2) : '';
-      const timestamp = Number(r.timestamp) || 0;
-
       const normalized = {
         id: key,
         name: cleanName,
-        score,
-        distance,
-        speed,
-        tries: recTries,
-        country,
-        timestamp,
+        score: Math.round(clamp(Number(r.score) || 0, 0, 1000)),
+        distance: Number(Number(r.distance || 0).toFixed(1)),
+        speed: Number(Number(r.speed ?? r.sinkSpeed ?? 0).toFixed(1)),
+        tries: Math.max(1, Math.round(Number(r.tries) || 1)),
+        country: typeof r.country === 'string' ? r.country.toUpperCase().slice(0, 2) : '',
+        timestamp: Number(r.timestamp) || 0,
         count: 1,
       };
 
@@ -459,16 +606,12 @@ const leaderboard = {
         byPlayer.set(key, normalized);
       } else {
         const nextCount = prev.count + 1;
-        const nextCountry = prev.country || country;
+        const nextCountry = prev.country || normalized.country;
         if (this.compareEntries(normalized, prev) < 0) {
-          byPlayer.set(key, {
-            ...normalized,
-            country: nextCountry,
-            count: nextCount,
-          });
+          byPlayer.set(key, { ...normalized, country: nextCountry, count: nextCount });
         } else {
           prev.count = nextCount;
-          if (!prev.country && country) prev.country = country;
+          if (!prev.country && normalized.country) prev.country = normalized.country;
         }
       }
     }
@@ -477,19 +620,15 @@ const leaderboard = {
     const perfects = allPlayers.filter((p) => p.score >= 1000).length;
     allPlayers.sort((a, b) => this.compareEntries(a, b));
 
-    const myIdx = allPlayers.findIndex((p) => p.id === playerId || (p.id === `name:${(playerName || '').toUpperCase()}`));
-    const myRank = myIdx >= 0 ? myIdx + 1 : null;
-    const myEntry = myIdx >= 0 ? allPlayers[myIdx] : null;
+    const myIdx = allPlayers.findIndex(
+      (p) => p.id === playerId || p.id === `name:${(playerName || '').toUpperCase()}`
+    );
 
     return {
       topEntries: allPlayers.slice(0, 100),
-      stats: {
-        pilots: allPlayers.length,
-        attempts,
-        perfects,
-      },
-      myRank,
-      myEntry,
+      stats: { pilots: allPlayers.length, attempts, perfects },
+      myRank: myIdx >= 0 ? myIdx + 1 : null,
+      myEntry: myIdx >= 0 ? allPlayers[myIdx] : null,
     };
   },
 
@@ -546,7 +685,6 @@ const leaderboard = {
 
       const raw = await res.json();
       const processed = this.processRecords(raw);
-
       this.status = 'live';
       this.errorMessage = '';
       this.entries = processed.topEntries;
@@ -1072,6 +1210,41 @@ class FlightAudio {
       osc.stop(now + 0.36);
     }
   }
+
+  // Crisp tropical water splash cue for Ocean Island!
+  playSplash() {
+    if (!this.ready || isMuted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.55;
+    filter.frequency.setValueAtTime(1400, now);
+    filter.frequency.exponentialRampToValueAtTime(340, now + 0.72);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.75, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.82);
+
+    const plop = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    plop.type = 'sine';
+    plop.frequency.setValueAtTime(220, now);
+    plop.frequency.exponentialRampToValueAtTime(68, now + 0.24);
+    pg.gain.setValueAtTime(0.55, now);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    plop.connect(pg);
+    pg.connect(this.masterGain);
+    plop.start(now);
+    plop.stop(now + 0.28);
+  }
 }
 
 const audio = new FlightAudio();
@@ -1142,27 +1315,52 @@ function fbm(x, z) {
 }
 
 /**
- * Terrain elevation at world (x, z).
- * Perfectly flat y = 0 inside the valley basin around the runway & landing pad.
+ * Map-aware terrain elevation at world (x, z).
+ * Perfectly flat y = 0 inside the landing pad basin on all 4 maps.
  */
-function getTerrainHeight(x, z) {
-  // Elliptical distance keeping the approach corridor & landing basin clean
-  const dx = x / 108;
-  const dz = z / 138;
+function getTerrainHeight(x, z, mapId = currentMapId) {
+  // Elliptical flat landing basin around runway & bullseye pad
+  const dx = x / (mapId === 'island' ? 68 : 108);
+  const dz = z / (mapId === 'island' ? 104 : 138);
   const dPad = Math.hypot(dx, dz);
+
+  if (mapId === 'island') {
+    // Small lush sandy island plateau tapering cleanly below sea level
+    if (dPad <= 0.88) return 0;
+    const coastNoise = (fbm(x * 0.011 + 5.3, z * 0.011 + 1.9) - 0.5) * 0.28;
+    const dCoast = dPad + coastNoise;
+    if (dCoast <= 0.92) return 0;
+    const drop = smoothstep(0.92, 1.52, dCoast);
+    return lerp(0, -14, drop);
+  }
+
   const basinMask = smoothstep(0.95, 2.15, dPad);
   if (basinMask <= 0.001) return 0;
 
-  // Keep player's straight approach lane relatively low & scenic
   const distFromCenter = Math.hypot(x, z);
   const ringMask = smoothstep(230, 620, distFromCenter);
-
-  const rolling = (fbm(x * 0.0042 + 12.7, z * 0.0042 + 4.3) - 0.35) * 38;
-  const alpine = Math.pow(fbm(x * 0.0024 - 7.1, z * 0.0024 + 9.2), 1.45) * 145;
-
-  // Keep an open valley notch near +Z launch corridor (x near 0, z 120..420)
   const corridorClear = 1 - smoothstep(140, 20, Math.abs(x)) * smoothstep(460, 280, z) * smoothstep(60, 180, z) * 0.72;
 
+  if (mapId === 'desert') {
+    // Sweeping sculpted sand dune waves + subtle distant desert mesas
+    const duneA = Math.sin(x * 0.016 + Math.sin(z * 0.012) * 1.6) * 0.5 + 0.5;
+    const duneB = Math.sin(z * 0.022 - x * 0.008) * 0.5 + 0.5;
+    const dunes = (duneA * 0.65 + duneB * 0.35) * 34;
+    const mesa = Math.pow(fbm(x * 0.0028 + 3.1, z * 0.0028 - 4.7), 1.6) * 105;
+    return Math.max(0, (dunes * basinMask + mesa * ringMask) * corridorClear);
+  }
+
+  if (mapId === 'snow') {
+    // Crisp taller jagged alpine ridges surrounding the frozen basin
+    const foothills = (fbm(x * 0.0046 + 9.2, z * 0.0046 + 2.4) - 0.28) * 58;
+    const peaks = Math.pow(fbm(x * 0.0026 - 4.4, z * 0.0026 + 7.8), 1.25) * 195;
+    const ridgeSharp = Math.abs(valueNoise(x * 0.006, z * 0.006) - 0.5) * 42;
+    return Math.max(0, ((foothills + ridgeSharp * 0.5) * basinMask + peaks * ringMask) * corridorClear);
+  }
+
+  // Default: Green Valley
+  const rolling = (fbm(x * 0.0042 + 12.7, z * 0.0042 + 4.3) - 0.35) * 38;
+  const alpine = Math.pow(fbm(x * 0.0024 - 7.1, z * 0.0024 + 9.2), 1.45) * 145;
   return Math.max(0, (rolling * basinMask + alpine * ringMask) * corridorClear);
 }
 
@@ -1213,11 +1411,24 @@ fillLight.position.set(-140, 80, -180);
 scene.add(fillLight);
 
 /* ============================================================
-   Sky Dome & Sun Disc
+   Sky Dome, Sun Disc & Reusable World Container
    ============================================================ */
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+let skyMat = null;
+let sunDiscMesh = null;
+let sunHaloMesh = null;
+let waterMesh = null;
+let waterBaseY = null;
+let targetPulseRing = null;
+let windsocks = [];
+let clouds = [];
+let flareBulbs = [];
+
 function buildSky() {
   const skyGeo = new THREE.SphereGeometry(1200, 32, 20);
-  const skyMat = new THREE.ShaderMaterial({
+  skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
@@ -1251,18 +1462,14 @@ function buildSky() {
   });
   scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Crisp sunlit disc & soft halo
-  const sunPos = sunDir.clone().normalize().multiplyScalar(980);
-  const sunDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(38, 28),
+  sunDiscMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(42, 28),
     new THREE.MeshBasicMaterial({ color: '#fffbe6', fog: false })
   );
-  sunDisc.position.copy(sunPos);
-  sunDisc.lookAt(0, 0, 0);
-  scene.add(sunDisc);
+  scene.add(sunDiscMesh);
 
-  const halo = new THREE.Mesh(
-    new THREE.CircleGeometry(78, 28),
+  sunHaloMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(90, 28),
     new THREE.MeshBasicMaterial({
       color: '#fff4c2',
       transparent: true,
@@ -1271,23 +1478,77 @@ function buildSky() {
       depthWrite: false,
     })
   );
-  halo.position.copy(sunPos).multiplyScalar(0.99);
-  halo.lookAt(0, 0, 0);
-  scene.add(halo);
+  scene.add(sunHaloMesh);
 }
 
 buildSky();
 
+function applySkyAndLighting(cfg) {
+  scene.background = new THREE.Color(cfg.bg);
+  scene.fog = new THREE.Fog(cfg.fogColor, cfg.fogNear, cfg.fogFar);
+  renderer.toneMappingExposure = cfg.exposure;
+
+  skyMat.uniforms.topColor.value.set(cfg.sky.top);
+  skyMat.uniforms.midColor.value.set(cfg.sky.mid);
+  skyMat.uniforms.horizonColor.value.set(cfg.sky.horizon);
+  skyMat.uniforms.groundColor.value.set(cfg.sky.ground);
+
+  const [sx, sy, sz] = cfg.sun.pos;
+  sunLight.position.set(sx, sy, sz);
+  sunLight.color.set(cfg.sun.color);
+  sunLight.intensity = cfg.sun.intensity;
+
+  hemiLight.color.set(cfg.hemi.sky);
+  hemiLight.groundColor.set(cfg.hemi.ground);
+  hemiLight.intensity = cfg.hemi.intensity;
+
+  fillLight.color.set(cfg.fill.color);
+  fillLight.intensity = cfg.fill.intensity;
+
+  const sunPos = new THREE.Vector3(sx, sy, sz).normalize().multiplyScalar(960);
+  sunDiscMesh.position.copy(sunPos);
+  sunDiscMesh.material.color.set(cfg.sun.disc);
+  sunDiscMesh.lookAt(0, 0, 0);
+
+  sunHaloMesh.position.copy(sunPos).multiplyScalar(0.99);
+  sunHaloMesh.material.color.set(cfg.sun.halo);
+  sunHaloMesh.material.opacity = cfg.sun.haloOp;
+  sunHaloMesh.lookAt(0, 0, 0);
+}
+
+function disposeGroup(group) {
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+
+  group.traverse((obj) => {
+    if (obj.geometry) geometries.add(obj.geometry);
+    if (obj.material) {
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        materials.add(m);
+        if (m.map) textures.add(m.map);
+      }
+    }
+  });
+
+  while (group.children.length > 0) {
+    group.remove(group.children[0]);
+  }
+  geometries.forEach((g) => g.dispose());
+  textures.forEach((t) => t.dispose());
+  materials.forEach((m) => m.dispose());
+}
+
 /* ============================================================
-   Sunlit Low-Poly Terrain
+   Multi-Map Procedural Terrain, Water, Props & Runway Engine
    ============================================================ */
-function buildTerrain() {
+function buildTerrain(cfg) {
   const size = 1520;
   const segs = 104;
   const rawGeo = new THREE.PlaneGeometry(size, size, segs, segs);
   rawGeo.rotateX(-Math.PI / 2);
 
-  // Subtle jitter in XZ for crisp organic low-poly facets (outside inner pad)
   const pos = rawGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
@@ -1300,24 +1561,23 @@ function buildTerrain() {
       pos.setX(i, x);
       pos.setZ(i, z);
     }
-    pos.setY(i, getTerrainHeight(x, z));
+    pos.setY(i, getTerrainHeight(x, z, cfg.id));
   }
 
-  // Convert to non-indexed so every triangle gets crisp flat shading & per-face color
   const geo = rawGeo.toNonIndexed();
+  rawGeo.dispose();
   geo.computeVertexNormals();
 
   const p = geo.attributes.position;
   const n = geo.attributes.normal;
   const colors = new Float32Array(p.count * 3);
-
-  const cMeadowA = new THREE.Color('#74b956');
-  const cMeadowB = new THREE.Color('#66ad4c');
-  const cHill = new THREE.Color('#5f9f52');
-  const cSlope = new THREE.Color('#86997a');
-  const cPeak = new THREE.Color('#9fb2ba');
-  const cSnow = new THREE.Color('#eef5fa');
   const temp = new THREE.Color();
+
+  // Per-map palette
+  const vA = new THREE.Color('#74b956'), vB = new THREE.Color('#66ad4c'), vH = new THREE.Color('#5f9f52'), vS = new THREE.Color('#86997a'), vP = new THREE.Color('#9fb2ba'), vSnow = new THREE.Color('#eef5fa');
+  const dA = new THREE.Color('#e8b26a'), dB = new THREE.Color('#dda056'), dH = new THREE.Color('#cf8845'), dM = new THREE.Color('#b66a3c'), dTop = new THREE.Color('#9a5233');
+  const sA = new THREE.Color('#eef5fa'), sB = new THREE.Color('#e2edf5'), sRock = new THREE.Color('#64748b'), sIce = new THREE.Color('#cbdce9');
+  const iSandA = new THREE.Color('#f4d89a'), iSandB = new THREE.Color('#ebd08c'), iGrass = new THREE.Color('#6cc464'), iBed = new THREE.Color('#1ca7a8');
 
   for (let i = 0; i < p.count; i += 3) {
     const avgY = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
@@ -1326,21 +1586,35 @@ function buildTerrain() {
     const ny = n.getY(i);
     const patch = hash2(Math.floor(avgX / 24), Math.floor(avgZ / 24));
 
-    if (avgY < 3) {
-      temp.copy(patch > 0.5 ? cMeadowA : cMeadowB);
-    } else if (avgY < 28) {
-      temp.copy(cMeadowB).lerp(cHill, smoothstep(3, 28, avgY));
-    } else if (avgY < 72) {
-      temp.copy(cHill).lerp(cSlope, smoothstep(28, 72, avgY));
+    if (cfg.id === 'desert') {
+      if (avgY < 4) temp.copy(patch > 0.5 ? dA : dB);
+      else if (avgY < 26) temp.copy(dB).lerp(dH, smoothstep(4, 26, avgY));
+      else if (avgY < 62) temp.copy(dH).lerp(dM, smoothstep(26, 62, avgY));
+      else temp.copy(dM).lerp(dTop, smoothstep(62, 95, avgY));
+      if (ny < 0.72 && avgY > 20) temp.lerp(dTop, 0.35);
+    } else if (cfg.id === 'snow') {
+      if (avgY < 4) temp.copy(patch > 0.5 ? sA : sB);
+      else if (ny < 0.68 && avgY > 14) temp.copy(sRock).lerp(sIce, 0.25);
+      else if (avgY < 65) temp.copy(sB).lerp(sIce, smoothstep(10, 65, avgY));
+      else temp.copy(sA);
+    } else if (cfg.id === 'island') {
+      if (avgY < -1.8) temp.copy(iBed);
+      else if (avgY < -0.1) temp.copy(iSandB).lerp(iBed, smoothstep(-0.1, -2.5, avgY));
+      else {
+        const dPad = Math.hypot(avgX / 68, avgZ / 104);
+        temp.copy(dPad < 0.76 ? (patch > 0.5 ? iSandA : iSandB) : iGrass);
+      }
     } else {
-      temp.copy(cSlope).lerp(cPeak, smoothstep(72, 108, avgY));
-      if (avgY > 102 && ny > 0.72) {
-        temp.lerp(cSnow, smoothstep(102, 128, avgY));
+      if (avgY < 3) temp.copy(patch > 0.5 ? vA : vB);
+      else if (avgY < 28) temp.copy(vB).lerp(vH, smoothstep(3, 28, avgY));
+      else if (avgY < 72) temp.copy(vH).lerp(vS, smoothstep(28, 72, avgY));
+      else {
+        temp.copy(vS).lerp(vP, smoothstep(72, 108, avgY));
+        if (avgY > 102 && ny > 0.72) temp.lerp(vSnow, smoothstep(102, 128, avgY));
       }
     }
 
-    // Subtle sunlit micro-variation for rich low-poly facets
-    const tint = (hash2(i * 0.37, avgY * 0.19) - 0.5) * 0.06;
+    const tint = (hash2(i * 0.37, avgY * 0.19) - 0.5) * (cfg.id === 'snow' ? 0.035 : 0.06);
     temp.offsetHSL(0, 0, tint);
 
     for (let k = 0; k < 3; k++) {
@@ -1351,42 +1625,80 @@ function buildTerrain() {
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.92,
+    roughness: cfg.id === 'snow' ? 0.78 : 0.92,
     metalness: 0.0,
     flatShading: true,
   });
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  worldGroup.add(mesh);
 
-  // Subtle geometric mowing/farm stripes near the basin for extra speed perception
-  const stripeGeo = new THREE.RingGeometry(48, 88, 32);
-  stripeGeo.rotateX(-Math.PI / 2);
-  const stripeMat = new THREE.MeshStandardMaterial({
-    color: '#80c45e',
-    roughness: 0.95,
-    flatShading: true,
-    transparent: true,
-    opacity: 0.48,
-  });
-  const apronGrass = new THREE.Mesh(stripeGeo, stripeMat);
-  apronGrass.position.y = 0.015;
-  apronGrass.receiveShadow = true;
-  scene.add(apronGrass);
+  // Subtle basin ground accent ring for approach speed perception
+  if (cfg.id !== 'island') {
+    const ringColor = cfg.id === 'desert' ? '#e5ab60' : cfg.id === 'snow' ? '#d4e6f2' : '#80c45e';
+    const stripeGeo = new THREE.RingGeometry(48, 88, 32);
+    stripeGeo.rotateX(-Math.PI / 2);
+    const stripeMat = new THREE.MeshStandardMaterial({
+      color: ringColor,
+      roughness: 0.95,
+      flatShading: true,
+      transparent: true,
+      opacity: cfg.id === 'snow' ? 0.55 : 0.48,
+    });
+    const apronRing = new THREE.Mesh(stripeGeo, stripeMat);
+    apronRing.position.y = 0.015;
+    apronRing.receiveShadow = true;
+    worldGroup.add(apronRing);
+  }
+
+  // Bright turquoise animated ocean for Ocean Island!
+  if (cfg.hasWater) {
+    const wGeo = new THREE.PlaneGeometry(2400, 2400, 36, 36);
+    wGeo.rotateX(-Math.PI / 2);
+    const wPos = wGeo.attributes.position;
+    waterBaseY = new Float32Array(wPos.count);
+    for (let i = 0; i < wPos.count; i++) {
+      const y = (Math.sin(wPos.getX(i) * 0.03) + Math.cos(wPos.getZ(i) * 0.03)) * 0.14;
+      waterBaseY[i] = y;
+      wPos.setY(i, y);
+    }
+    wGeo.computeVertexNormals();
+    const wMat = new THREE.MeshStandardMaterial({
+      color: '#18b9c7',
+      roughness: 0.22,
+      metalness: 0.08,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.88,
+    });
+    waterMesh = new THREE.Mesh(wGeo, wMat);
+    waterMesh.position.y = WATER_LEVEL;
+    waterMesh.receiveShadow = true;
+    worldGroup.add(waterMesh);
+
+    // Subtle crisp turquoise-white shoreline foam ring around the island
+    const foamGeo = new THREE.RingGeometry(64, 72, 40);
+    foamGeo.rotateX(-Math.PI / 2);
+    const foam = new THREE.Mesh(
+      foamGeo,
+      new THREE.MeshBasicMaterial({ color: '#e6fcff', transparent: true, opacity: 0.45, depthWrite: false })
+    );
+    foam.scale.set(1.06, 1, 1.5);
+    foam.position.y = WATER_LEVEL + 0.06;
+    worldGroup.add(foam);
+  } else {
+    waterMesh = null;
+    waterBaseY = null;
+  }
 }
-
-buildTerrain();
 
 /* ============================================================
    Runway & Precision Target Bullseye with Bold Cross (X)
    ============================================================ */
-let targetPulseRing = null;
-
-function createRunwayTexture() {
+function createRunwayTexture(cfg) {
   const w = 512;
   const h = 2048;
   const c = document.createElement('canvas');
@@ -1394,24 +1706,19 @@ function createRunwayTexture() {
   c.height = h;
   const ctx = c.getContext('2d');
 
-  // Crisp slate-asphalt base
-  ctx.fillStyle = '#364152';
+  ctx.fillStyle = cfg.runwayBg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle asphalt grain
-  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  // Subtle surface grain
+  ctx.fillStyle = cfg.id === 'desert' ? 'rgba(255,215,150,0.06)' : 'rgba(255,255,255,0.035)';
   for (let i = 0; i < 6500; i++) {
-    const x = Math.random() * w;
-    const y = Math.random() * h;
-    ctx.fillRect(x, y, 2, 2);
+    ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
   }
 
-  // Outer crisp white edge stripes
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = cfg.runwayLine;
   ctx.fillRect(22, 20, 14, h - 40);
   ctx.fillRect(w - 36, 20, 14, h - 40);
 
-  // Threshold piano keys at both ends
   const barCount = 6;
   const barW = 28;
   const barH = 120;
@@ -1422,13 +1729,12 @@ function createRunwayTexture() {
     ctx.fillRect(bx, h - 46 - barH, barW, barH);
   }
 
-  // Dashed centerline
   for (let y = 240; y < h - 240; y += 92) {
     ctx.fillRect(w / 2 - 7, y, 14, 48);
   }
 
-  // Approach chevrons on south end (+Z, facing incoming pilot) pointing up toward center
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.strokeStyle = cfg.runwayLine;
+  ctx.globalAlpha = 0.85;
   ctx.lineWidth = 14;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -1439,6 +1745,7 @@ function createRunwayTexture() {
     ctx.lineTo(w / 2 + 64, cy + 44);
     ctx.stroke();
   }
+  ctx.globalAlpha = 1;
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1446,7 +1753,7 @@ function createRunwayTexture() {
   return tex;
 }
 
-function createBullseyeTexture() {
+function createBullseyeTexture(cfg) {
   const size = 1024;
   const c = document.createElement('canvas');
   c.width = size;
@@ -1454,9 +1761,8 @@ function createBullseyeTexture() {
   const ctx = c.getContext('2d');
   const cx = size / 2;
   const cy = size / 2;
-  const maxR = size / 2; // Maps to TARGET_RADIUS + 2m rim (46m)
+  const maxR = size / 2;
 
-  // Clear transparent outer edge
   ctx.clearRect(0, 0, size, size);
 
   const ring = (radiusMeters, color) => {
@@ -1467,16 +1773,10 @@ function createBullseyeTexture() {
     ctx.fill();
   };
 
-  // Concentric high-contrast bullseye bands
-  ring(46, '#273244');     // Crisp dark outer rim
-  ring(44, '#f8fafc');     // Outer white zone (44m scoring limit!)
-  ring(35, '#ef4444');     // Coral-red band
-  ring(26, '#f8fafc');     // White band
-  ring(17, '#f59e0b');     // Warm amber-gold band
-  ring(9.5, '#ef4444');    // Inner crimson band
-  ring(4.8, '#111827');    // Dark slate center target for max X pop
+  ring(46, cfg.padOuterRim);
+  const radii = [44, 35, 26, 17, 9.5, 4.8];
+  cfg.padColors.forEach((col, i) => ring(radii[i], col));
 
-  // Crisp subtle meter ticks at 15m / 30m for visual range cues
   ctx.strokeStyle = 'rgba(15, 23, 42, 0.2)';
   ctx.lineWidth = 4;
   ctx.setLineDash([12, 12]);
@@ -1485,8 +1785,7 @@ function createBullseyeTexture() {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Subtle crosshairs along cardinal axes outside the center
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
   ctx.lineWidth = 5;
   const innerGap = (10 / 46) * maxR;
   const outerEnd = (44 / 46) * maxR;
@@ -1498,16 +1797,14 @@ function createBullseyeTexture() {
     ctx.stroke();
   }
 
-  // BOLD CENTER CROSS (X) — unmistakable from 120m altitude!
+  // BOLD CENTER CROSS (X)
   const armLen = (8.8 / 46) * maxR;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(Math.PI / 4);
-
-  // Dark outline behind X for crisp pop
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 52;
+  ctx.strokeStyle = cfg.crossOutline;
+  ctx.lineWidth = 54;
   ctx.beginPath();
   ctx.moveTo(-armLen, 0);
   ctx.lineTo(armLen, 0);
@@ -1515,8 +1812,7 @@ function createBullseyeTexture() {
   ctx.lineTo(0, armLen);
   ctx.stroke();
 
-  // Bright pure ivory/white bold X
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = cfg.crossColor;
   ctx.lineWidth = 34;
   ctx.beginPath();
   ctx.moveTo(-armLen, 0);
@@ -1525,7 +1821,6 @@ function createBullseyeTexture() {
   ctx.lineTo(0, armLen);
   ctx.stroke();
 
-  // Crisp gold center pin
   ctx.fillStyle = '#fbbf24';
   ctx.beginPath();
   ctx.arc(0, 0, 14, 0, Math.PI * 2);
@@ -1538,85 +1833,105 @@ function createBullseyeTexture() {
   return tex;
 }
 
-function buildRunwayAndTarget() {
-  // Subtle dirt/gravel apron border beneath runway
+function buildRunwayAndTarget(cfg) {
   const apronGeo = new THREE.PlaneGeometry(RUNWAY_WIDTH + 6, RUNWAY_LENGTH + 6);
   apronGeo.rotateX(-Math.PI / 2);
-  const apronMat = new THREE.MeshStandardMaterial({
-    color: '#d6cfa8',
-    roughness: 0.96,
-  });
-  const apron = new THREE.Mesh(apronGeo, apronMat);
+  const apron = new THREE.Mesh(
+    apronGeo,
+    new THREE.MeshStandardMaterial({ color: cfg.apronColor, roughness: 0.96 })
+  );
   apron.position.y = 0.02;
   apron.receiveShadow = true;
-  scene.add(apron);
+  worldGroup.add(apron);
 
-  // Main asphalt runway strip
   const rwyGeo = new THREE.PlaneGeometry(RUNWAY_WIDTH, RUNWAY_LENGTH);
   rwyGeo.rotateX(-Math.PI / 2);
-  const rwyMat = new THREE.MeshStandardMaterial({
-    map: createRunwayTexture(),
-    roughness: 0.88,
-    metalness: 0.02,
-  });
-  const runway = new THREE.Mesh(rwyGeo, rwyMat);
+  const runway = new THREE.Mesh(
+    rwyGeo,
+    new THREE.MeshStandardMaterial({ map: createRunwayTexture(cfg), roughness: 0.88, metalness: 0.02 })
+  );
   runway.position.y = 0.04;
   runway.receiveShadow = true;
-  scene.add(runway);
+  worldGroup.add(runway);
 
-  // Circular landing pad bullseye with bold center X
   const padGeo = new THREE.CircleGeometry(46, 64);
   padGeo.rotateX(-Math.PI / 2);
-  const padMat = new THREE.MeshStandardMaterial({
-    map: createBullseyeTexture(),
-    roughness: 0.82,
-    metalness: 0.0,
-    transparent: true,
-    alphaTest: 0.05,
-  });
-  const pad = new THREE.Mesh(padGeo, padMat);
+  const pad = new THREE.Mesh(
+    padGeo,
+    new THREE.MeshStandardMaterial({ map: createBullseyeTexture(cfg), roughness: 0.82, transparent: true, alphaTest: 0.05 })
+  );
   pad.position.set(TARGET_X, PAD_HEIGHT, TARGET_Z);
   pad.receiveShadow = true;
-  scene.add(pad);
+  worldGroup.add(pad);
 
-  // Subtle animated target beacon ring right around the bullseye X
   const pulseGeo = new THREE.RingGeometry(4.4, 5.4, 48);
   pulseGeo.rotateX(-Math.PI / 2);
-  const pulseMat = new THREE.MeshBasicMaterial({
-    color: '#ffffff',
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-  });
-  targetPulseRing = new THREE.Mesh(pulseGeo, pulseMat);
+  targetPulseRing = new THREE.Mesh(
+    pulseGeo,
+    new THREE.MeshBasicMaterial({ color: cfg.id === 'snow' ? '#fde047' : '#ffffff', transparent: true, opacity: 0.72, depthWrite: false })
+  );
   targetPulseRing.position.set(TARGET_X, PAD_HEIGHT + 0.03, TARGET_Z);
-  scene.add(targetPulseRing);
+  worldGroup.add(targetPulseRing);
 
-  // Crisp low-poly runway edge cones
-  const coneGeo = new THREE.ConeGeometry(0.55, 1.35, 6);
-  coneGeo.translate(0, 0.675, 0);
-  const coneMatOrange = new THREE.MeshStandardMaterial({ color: '#f97316', flatShading: true, roughness: 0.7 });
-  const coneMatWhite = new THREE.MeshStandardMaterial({ color: '#f8fafc', flatShading: true, roughness: 0.7 });
+  flareBulbs = [];
+  if (cfg.id === 'desert') {
+    // Sunset Desert: tire stacks + glowing orange runway flares!
+    const tireGeo = new THREE.TorusGeometry(0.75, 0.34, 6, 10);
+    tireGeo.rotateX(Math.PI / 2);
+    const tireMat = new THREE.MeshStandardMaterial({ color: '#27272a', flatShading: true, roughness: 0.92 });
+    const flareBodyMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', flatShading: true });
+    const flameMat = new THREE.MeshBasicMaterial({ color: '#ffedd5' });
+    const haloMat = new THREE.MeshBasicMaterial({ color: '#fb923c', transparent: true, opacity: 0.65 });
 
-  const conePositions = [];
-  for (let z = -RUNWAY_LENGTH / 2 + 8; z <= RUNWAY_LENGTH / 2 - 8; z += 22) {
-    if (Math.abs(z) < 42) continue; // Keep bullseye pad clean
-    conePositions.push([-RUNWAY_WIDTH / 2 - 2.1, z]);
-    conePositions.push([RUNWAY_WIDTH / 2 + 2.1, z]);
+    for (let z = -RUNWAY_LENGTH / 2 + 8; z <= RUNWAY_LENGTH / 2 - 8; z += 22) {
+      if (Math.abs(z) < 42) continue;
+      for (const side of [-1, 1]) {
+        const px = side * (RUNWAY_WIDTH / 2 + 2.4);
+        const t1 = new THREE.Mesh(tireGeo, tireMat);
+        t1.position.set(px, 0.34, z);
+        t1.castShadow = true;
+        const t2 = new THREE.Mesh(tireGeo, tireMat);
+        t2.position.set(px + side * 0.15, 0.94, z + 0.1);
+        t2.castShadow = true;
+        worldGroup.add(t1, t2);
+
+        const flare = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.85, 6), flareBodyMat);
+        flare.position.set(px - side * 0.9, 0.42, z);
+        worldGroup.add(flare);
+
+        const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), flameMat);
+        flame.position.set(px - side * 0.9, 1.05, z);
+        worldGroup.add(flame);
+
+        const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), haloMat);
+        glow.position.copy(flame.position);
+        worldGroup.add(glow);
+        flareBulbs.push(glow);
+      }
+    }
+  } else {
+    const coneGeo = new THREE.ConeGeometry(0.55, 1.35, 6);
+    coneGeo.translate(0, 0.675, 0);
+    const matA = new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#dc2626' : cfg.id === 'island' ? '#0d9488' : '#f97316', flatShading: true, roughness: 0.7 });
+    const matB = new THREE.MeshStandardMaterial({ color: '#f8fafc', flatShading: true, roughness: 0.7 });
+
+    for (let z = -RUNWAY_LENGTH / 2 + 8; z <= RUNWAY_LENGTH / 2 - 8; z += 22) {
+      if (Math.abs(z) < 42) continue;
+      for (const side of [-1, 1]) {
+        const cone = new THREE.Mesh(coneGeo, (Math.abs(z) + side) % 2 === 0 ? matA : matB);
+        cone.position.set(side * (RUNWAY_WIDTH / 2 + 2.1), 0, z);
+        cone.castShadow = true;
+        worldGroup.add(cone);
+      }
+    }
   }
-  conePositions.forEach(([x, z], idx) => {
-    const cone = new THREE.Mesh(coneGeo, idx % 2 === 0 ? coneMatOrange : coneMatWhite);
-    cone.position.set(x, 0, z);
-    cone.castShadow = true;
-    scene.add(cone);
-  });
 
-  // 3D approach light poles at the threshold end (+Z)
+  // Approach light poles at the threshold end (+Z)
   const poleGeo = new THREE.CylinderGeometry(0.14, 0.16, 2.2, 6);
   poleGeo.translate(0, 1.1, 0);
-  const poleMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', flatShading: true });
-  const bulbMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
-  const bulbGeo = new THREE.OctahedronGeometry(0.42, 0);
+  const poleMat = new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#334155' : '#cbd5e1', flatShading: true });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: cfg.id === 'desert' ? '#fb923c' : cfg.id === 'snow' ? '#f87171' : '#fef08a' });
+  const bulbGeo = new THREE.OctahedronGeometry(0.45, 0);
   for (const sx of [-15, 15]) {
     const pole = new THREE.Mesh(poleGeo, poleMat);
     pole.position.set(sx, 0, RUNWAY_LENGTH / 2 + 2);
@@ -1624,39 +1939,31 @@ function buildRunwayAndTarget() {
     const bulb = new THREE.Mesh(bulbGeo, bulbMat);
     bulb.position.y = 2.4;
     pole.add(bulb);
-    scene.add(pole);
+    worldGroup.add(pole);
   }
 }
 
-buildRunwayAndTarget();
-
-/* ============================================================
-   Animated 3D Windsocks (react live to wind vector!)
-   ============================================================ */
-const windsocks = [];
-
-function createWindsock(x, z) {
+function createWindsock(x, z, cfg) {
   const group = new THREE.Group();
-  group.position.set(x, getTerrainHeight(x, z), z);
+  const baseY = Math.max(0, getTerrainHeight(x, z, cfg.id));
+  group.position.set(x, baseY, z);
 
-  // Pole
   const pole = new THREE.Mesh(
     new THREE.CylinderGeometry(0.14, 0.19, 9.5, 6),
-    new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.6, flatShading: true })
+    new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#334155' : '#e2e8f0', roughness: 0.6, flatShading: true })
   );
   pole.position.y = 4.75;
   pole.castShadow = true;
   group.add(pole);
 
-  // Swivel pivot at top
   const pivot = new THREE.Group();
   pivot.position.y = 9.35;
   group.add(pivot);
 
   const segments = [];
   const segCount = 5;
-  const matOrange = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.72, flatShading: true, side: THREE.DoubleSide });
-  const matWhite = new THREE.MeshStandardMaterial({ color: '#fffdf7', roughness: 0.72, flatShading: true, side: THREE.DoubleSide });
+  const matA = new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#dc2626' : '#f97316', roughness: 0.72, flatShading: true, side: THREE.DoubleSide });
+  const matB = new THREE.MeshStandardMaterial({ color: '#fffdf7', roughness: 0.72, flatShading: true, side: THREE.DoubleSide });
 
   let parent = pivot;
   for (let i = 0; i < segCount; i++) {
@@ -1664,7 +1971,6 @@ function createWindsock(x, z) {
     const r1 = lerp(0.85, 0.36, (i + 1) / segCount);
     const segLen = 1.05;
     const segGeo = new THREE.CylinderGeometry(r1, r0, segLen, 8, 1, true);
-    // Point along +Z axis
     segGeo.rotateX(Math.PI / 2);
     segGeo.translate(0, 0, segLen / 2);
 
@@ -1672,7 +1978,7 @@ function createWindsock(x, z) {
     if (i > 0) segPivot.position.set(0, 0, segLen * 0.96);
     else segPivot.position.set(0, 0, 0.35);
 
-    const mesh = new THREE.Mesh(segGeo, i % 2 === 0 ? matOrange : matWhite);
+    const mesh = new THREE.Mesh(segGeo, i % 2 === 0 ? matA : matB);
     mesh.castShadow = true;
     segPivot.add(mesh);
     parent.add(segPivot);
@@ -1680,154 +1986,268 @@ function createWindsock(x, z) {
     parent = segPivot;
   }
 
-  scene.add(group);
+  worldGroup.add(group);
   windsocks.push({ pivot, segments, phase: Math.random() * Math.PI * 2 });
 }
 
-createWindsock(-32, 46);
-createWindsock(32, -46);
-
 /* ============================================================
-   Low-Poly Trees, Clubhouse & Drifting Clouds
+   Map-Specific Low-Poly Props (Trees, Cacti, Rocks, Palms, Huts)
    ============================================================ */
-function buildScenery() {
-  // Instanced low-poly pine trees for 1-draw-call crisp foliage
-  const trunkGeo = new THREE.CylinderGeometry(0.45, 0.72, 3.2, 6);
-  trunkGeo.translate(0, 1.6, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#78553a', roughness: 0.95, flatShading: true });
-
-  const crownGeo = new THREE.ConeGeometry(3.2, 9.5, 6);
-  crownGeo.translate(0, 6.9, 0);
-  const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88, flatShading: true });
-
-  const treeTransforms = [];
-  const treeColors = [];
-  const palette = [
-    new THREE.Color('#2f8549'),
-    new THREE.Color('#3c9956'),
-    new THREE.Color('#4ca85d'),
-    new THREE.Color('#62b55b'),
-  ];
-
+function scatterSafeCoords(count, maxAttempts, minR, maxR, mapId, maxElev) {
+  const pts = [];
   let attempts = 0;
-  while (treeTransforms.length < 210 && attempts < 1400) {
+  while (pts.length < count && attempts < maxAttempts) {
     attempts++;
-    const angle = hash2(attempts * 1.9, 2.3) * Math.PI * 2;
-    const radius = 78 + Math.pow(hash2(attempts * 3.1, 7.1), 0.78) * 340;
+    const angle = hash2(attempts * 1.9 + 0.7, 2.3) * Math.PI * 2;
+    const radius = minR + Math.pow(hash2(attempts * 3.1, 7.1), 0.78) * (maxR - minR);
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
 
-    // Keep runway corridor & bullseye apron clear
-    if (Math.abs(x) < 42 && Math.abs(z) < 118) continue;
-    // Keep promo billboard viewing zone clear on the north hillside (enlarged banner!)
+    if (Math.abs(x) < 44 && Math.abs(z) < 118) continue;
     if (Math.abs(x) < 82 && z < -80 && z > -205) continue;
-    // Keep clubhouse lot clear
     if (x > 46 && x < 84 && z > -24 && z < 34) continue;
-    // Keep launch approach lane nicely framed (no trees right in front of landing threshold)
     if (Math.abs(x) < 28 && z > 80 && z < 260) continue;
 
-    const y = getTerrainHeight(x, z);
-    if (y > 58) continue;
+    const y = getTerrainHeight(x, z, mapId);
+    if (mapId === 'island' && y < 0.0) continue;
+    if (y > maxElev) continue;
 
-    const scale = 0.72 + hash2(attempts * 4.7, 1.3) * 1.15;
-    const rotY = hash2(attempts * 5.3, 9.7) * Math.PI * 2;
-    treeTransforms.push({ x, y: y - 0.15, z, scale, rotY });
-    treeColors.push(palette[attempts % palette.length]);
+    pts.push({
+      x,
+      y,
+      z,
+      scale: 0.72 + hash2(attempts * 4.7, 1.3) * 1.08,
+      rotY: hash2(attempts * 5.3, 9.7) * Math.PI * 2,
+      idx: attempts,
+    });
   }
-
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeTransforms.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeTransforms.length);
-  const dummy = new THREE.Object3D();
-
-  treeTransforms.forEach((t, i) => {
-    dummy.position.set(t.x, t.y, t.z);
-    dummy.rotation.set(0, t.rotY, 0);
-    dummy.scale.set(t.scale, t.scale, t.scale);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-    crowns.setMatrixAt(i, dummy.matrix);
-    crowns.setColorAt(i, treeColors[i]);
-  });
-  trunks.castShadow = true;
-  crowns.castShadow = true;
-  crowns.receiveShadow = true;
-  scene.add(trunks);
-  scene.add(crowns);
-
-  // Minimalist low-poly landing zone clubhouse / wind tower
-  const house = new THREE.Group();
-  house.position.set(62, getTerrainHeight(62, 6), 6);
-  house.rotation.y = -0.2;
-
-  const walls = new THREE.Mesh(
-    new THREE.BoxGeometry(11, 5.2, 8),
-    new THREE.MeshStandardMaterial({ color: '#f8fafc', flatShading: true, roughness: 0.85 })
-  );
-  walls.position.y = 2.6;
-  walls.castShadow = true;
-  walls.receiveShadow = true;
-  house.add(walls);
-
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(8.8, 3.6, 4),
-    new THREE.MeshStandardMaterial({ color: '#ea580c', flatShading: true, roughness: 0.78 })
-  );
-  roof.rotation.y = Math.PI / 4;
-  roof.position.y = 7.0;
-  roof.castShadow = true;
-  house.add(roof);
-
-  const door = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 2.8, 0.25),
-    new THREE.MeshStandardMaterial({ color: '#334155', flatShading: true })
-  );
-  door.position.set(-1.5, 1.4, -4.05);
-  house.add(door);
-
-  const windowBox = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 1.6, 0.25),
-    new THREE.MeshStandardMaterial({ color: '#38bdf8', flatShading: true, roughness: 0.2 })
-  );
-  windowBox.position.set(2.2, 2.8, -4.05);
-  house.add(windowBox);
-
-  // Wooden deck beside clubhouse
-  const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(13, 0.45, 5),
-    new THREE.MeshStandardMaterial({ color: '#b48a64', flatShading: true, roughness: 0.9 })
-  );
-  deck.position.set(0, 0.22, -6.2);
-  deck.receiveShadow = true;
-  house.add(deck);
-
-  scene.add(house);
-
-  // Tiny cheerful parked yellow utility van for scale
-  const van = new THREE.Group();
-  van.position.set(57, 0, -14);
-  van.rotation.y = 0.65;
-  const vanBody = new THREE.Mesh(
-    new THREE.BoxGeometry(2.3, 2.1, 4.8),
-    new THREE.MeshStandardMaterial({ color: '#facc15', flatShading: true, roughness: 0.55 })
-  );
-  vanBody.position.y = 1.45;
-  vanBody.castShadow = true;
-  van.add(vanBody);
-  const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 8);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const wheelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', flatShading: true });
-  for (const [wx, wz] of [[-1.12, -1.4], [1.12, -1.4], [-1.12, 1.4], [1.12, 1.4]]) {
-    const w = new THREE.Mesh(wheelGeo, wheelMat);
-    w.position.set(wx, 0.45, wz);
-    van.add(w);
-  }
-  scene.add(van);
+  return pts;
 }
 
-buildScenery();
+function buildScenery(cfg) {
+  const dummy = new THREE.Object3D();
+
+  if (cfg.id === 'valley' || cfg.id === 'snow') {
+    const trunkGeo = new THREE.CylinderGeometry(0.45, 0.72, 3.2, 6);
+    trunkGeo.translate(0, 1.6, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#5c4636' : '#78553a', roughness: 0.95, flatShading: true });
+
+    const crownGeo = new THREE.ConeGeometry(3.2, 9.5, 6);
+    crownGeo.translate(0, 6.9, 0);
+    const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88, flatShading: true });
+
+    const pts = scatterSafeCoords(210, 1400, 78, 418, cfg.id, cfg.id === 'snow' ? 68 : 58);
+    const palette = cfg.id === 'snow'
+      ? [new THREE.Color('#1f514c'), new THREE.Color('#285e58'), new THREE.Color('#306b61')]
+      : [new THREE.Color('#2f8549'), new THREE.Color('#3c9956'), new THREE.Color('#4ca85d'), new THREE.Color('#62b55b')];
+
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, pts.length);
+    const crowns = new THREE.InstancedMesh(crownGeo, crownMat, pts.length);
+    let snowCaps = null;
+    if (cfg.id === 'snow') {
+      const capGeo = new THREE.ConeGeometry(2.05, 4.1, 6);
+      capGeo.translate(0, 9.8, 0);
+      snowCaps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.78, flatShading: true }), pts.length);
+    }
+
+    pts.forEach((t, i) => {
+      dummy.position.set(t.x, t.y - 0.15, t.z);
+      dummy.rotation.set(0, t.rotY, 0);
+      dummy.scale.setScalar(t.scale);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      crowns.setMatrixAt(i, dummy.matrix);
+      crowns.setColorAt(i, palette[t.idx % palette.length]);
+      if (snowCaps) snowCaps.setMatrixAt(i, dummy.matrix);
+    });
+    trunks.castShadow = true;
+    crowns.castShadow = true;
+    crowns.receiveShadow = true;
+    worldGroup.add(trunks, crowns);
+    if (snowCaps) {
+      snowCaps.castShadow = true;
+      worldGroup.add(snowCaps);
+    }
+
+    // Clubhouse / alpine lodge
+    const house = new THREE.Group();
+    house.position.set(62, getTerrainHeight(62, 6, cfg.id), 6);
+    house.rotation.y = -0.2;
+    const walls = new THREE.Mesh(
+      new THREE.BoxGeometry(11, 5.2, 8),
+      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#7c5339' : '#f8fafc', flatShading: true, roughness: 0.85 })
+    );
+    walls.position.y = 2.6;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    house.add(walls);
+
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(8.8, 3.8, 4),
+      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#eef5fa' : '#ea580c', flatShading: true, roughness: 0.78 })
+    );
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 7.1;
+    roof.castShadow = true;
+    house.add(roof);
+
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 2.8, 0.25),
+      new THREE.MeshStandardMaterial({ color: '#334155', flatShading: true })
+    );
+    door.position.set(-1.5, 1.4, -4.05);
+    house.add(door);
+
+    const win = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 1.6, 0.25),
+      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#fde68a' : '#38bdf8', flatShading: true, roughness: 0.2 })
+    );
+    win.position.set(2.2, 2.8, -4.05);
+    house.add(win);
+    worldGroup.add(house);
+
+    // Parked utility van (orange/red snowcat look on Snow Peaks, yellow on Valley)
+    const van = new THREE.Group();
+    van.position.set(57, 0, -14);
+    van.rotation.y = 0.65;
+    const vanBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.3, 2.1, 4.8),
+      new THREE.MeshStandardMaterial({ color: cfg.id === 'snow' ? '#ef4444' : '#facc15', flatShading: true, roughness: 0.55 })
+    );
+    vanBody.position.y = 1.45;
+    vanBody.castShadow = true;
+    van.add(vanBody);
+    const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 8);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', flatShading: true });
+    for (const [wx, wz] of [[-1.12, -1.4], [1.12, -1.4], [-1.12, 1.4], [1.12, 1.4]]) {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, 0.45, wz);
+      van.add(w);
+    }
+    worldGroup.add(van);
+  } else if (cfg.id === 'desert') {
+    // Low-poly saguaro cacti + sandstone rock boulders!
+    const cactiPts = scatterSafeCoords(95, 900, 74, 380, 'desert', 42);
+    const cactusMat = new THREE.MeshStandardMaterial({ color: '#4d7c47', roughness: 0.88, flatShading: true });
+    const stemGeo = new THREE.CylinderGeometry(0.55, 0.65, 6.2, 6);
+    stemGeo.translate(0, 3.1, 0);
+    const armGeo = new THREE.CylinderGeometry(0.36, 0.42, 2.3, 6);
+
+    const cactiGroup = new THREE.Group();
+    cactiPts.forEach((p) => {
+      const c = new THREE.Group();
+      c.position.set(p.x, p.y - 0.15, p.z);
+      c.rotation.y = p.rotY;
+      c.scale.setScalar(p.scale * 0.95);
+      const stem = new THREE.Mesh(stemGeo, cactusMat);
+      stem.castShadow = true;
+      c.add(stem);
+      const armL = new THREE.Mesh(armGeo, cactusMat);
+      armL.position.set(-0.95, 3.6, 0);
+      armL.rotation.z = 0.65;
+      armL.castShadow = true;
+      c.add(armL);
+      const armR = new THREE.Mesh(armGeo, cactusMat);
+      armR.position.set(0.95, 2.9, 0);
+      armR.rotation.z = -0.65;
+      armR.castShadow = true;
+      c.add(armR);
+      cactiGroup.add(c);
+    });
+    worldGroup.add(cactiGroup);
+
+    // Instanced sandstone rocks & low boulders
+    const rockPts = scatterSafeCoords(75, 700, 68, 400, 'desert', 55);
+    const rockGeo = new THREE.DodecahedronGeometry(3.2, 0);
+    const rockMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94, flatShading: true });
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockPts.length);
+    const rockPal = [new THREE.Color('#b86b3f'), new THREE.Color('#c97f4c'), new THREE.Color('#9f5834')];
+    rockPts.forEach((p, i) => {
+      dummy.position.set(p.x, p.y + 0.8 * p.scale, p.z);
+      dummy.rotation.set(hash2(i, 1) * 2, p.rotY, hash2(i, 2) * 1.4);
+      dummy.scale.set(p.scale * 1.4, p.scale * 0.72, p.scale * 1.2);
+      dummy.updateMatrix();
+      rocks.setMatrixAt(i, dummy.matrix);
+      rocks.setColorAt(i, rockPal[i % rockPal.length]);
+    });
+    rocks.castShadow = true;
+    rocks.receiveShadow = true;
+    worldGroup.add(rocks);
+  } else if (cfg.id === 'island') {
+    // Tropical sandy island: curved palm trees around the shore + beach hut + wooden pier!
+    const palmMatTrunk = new THREE.MeshStandardMaterial({ color: '#a17347', roughness: 0.92, flatShading: true });
+    const palmMatLeaf = new THREE.MeshStandardMaterial({ color: '#2ea85a', roughness: 0.8, flatShading: true, side: THREE.DoubleSide });
+    const leafGeo = new THREE.ConeGeometry(1.15, 5.4, 4);
+    leafGeo.scale(1, 1, 0.25);
+    leafGeo.rotateX(Math.PI / 2 - 0.35);
+    leafGeo.translate(0, 0, 2.5);
+
+    const palmCoords = [];
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 + (hash2(i, 3.1) - 0.5) * 0.18;
+      const rx = 52 + hash2(i, 8.2) * 14;
+      const rz = 78 + hash2(i, 4.9) * 18;
+      const px = Math.cos(ang) * rx;
+      const pz = Math.sin(ang) * rz;
+      if (Math.abs(px) < 28 && pz > 60) continue; // keep approach clear
+      if (Math.abs(px) < 50 && pz < -65) continue; // keep banner clear
+      const py = getTerrainHeight(px, pz, 'island');
+      if (py < -0.1) continue;
+      palmCoords.push({ px, py, pz, s: 0.82 + hash2(i, 1.7) * 0.48, rot: ang + Math.PI });
+    }
+
+    palmCoords.forEach((p) => {
+      const g = new THREE.Group();
+      g.position.set(p.px, p.py - 0.1, p.pz);
+      g.rotation.y = p.rot;
+      g.scale.setScalar(p.s);
+
+      // Gently curved low-poly trunk
+      const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 4.8, 6), palmMatTrunk);
+      seg1.position.set(0, 2.3, 0);
+      seg1.rotation.x = 0.18;
+      seg1.castShadow = true;
+      g.add(seg1);
+
+      const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4.8, 6), palmMatTrunk);
+      seg2.position.set(0, 6.4, 1.0);
+      seg2.rotation.x = 0.3;
+      seg2.castShadow = true;
+      g.add(seg2);
+
+      const crown = new THREE.Group();
+      crown.position.set(0, 8.5, 1.65);
+      for (let f = 0; f < 6; f++) {
+        const frond = new THREE.Mesh(leafGeo, palmMatLeaf);
+        frond.rotation.y = (f / 6) * Math.PI * 2;
+        frond.castShadow = true;
+        crown.add(frond);
+      }
+      g.add(crown);
+      worldGroup.add(g);
+    });
+
+    // Small tropical wooden dock extending into the turquoise lagoon
+    const pierMat = new THREE.MeshStandardMaterial({ color: '#b48a64', roughness: 0.92, flatShading: true });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.45, 22), pierMat);
+    deck.position.set(66, 0.35, -18);
+    deck.rotation.y = Math.PI / 2;
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    worldGroup.add(deck);
+    for (const dx of [-8, 0, 8]) {
+      for (const dz of [-2, 2]) {
+        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 3.6, 6), pierMat);
+        piling.position.set(66 + dx, -1.2, -18 + dz);
+        worldGroup.add(piling);
+      }
+    }
+  }
+}
 
 /* ============================================================
-   Hillside Promo Billboard (Yellow Banner matching reference)
+   Hillside / Lagoon Promo Billboard (Yellow Banner)
    ============================================================ */
 function createPromoBannerTexture() {
   const w = 2048;
@@ -1837,30 +2257,25 @@ function createPromoBannerTexture() {
   c.height = h;
   const ctx = c.getContext('2d');
 
-  // Sunlit bright yellow background matching reference
   ctx.fillStyle = '#f7d626';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle top-to-bottom sunlit gradient for crisp depth
   const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
   grad.addColorStop(1, 'rgba(180, 130, 0, 0.08)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Crisp inset dark border matching reference billboard
   ctx.strokeStyle = '#3b3212';
   ctx.lineWidth = 14;
   ctx.strokeRect(24, 24, w - 48, h - 48);
 
-  // Line 1 — bold headline
   ctx.fillStyle = '#111111';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '900 202px "Arial Narrow", Impact, system-ui, -apple-system, sans-serif';
   ctx.fillText(PROMO_BANNER.line1.toUpperCase(), w / 2, h * 0.35, w - 120);
 
-  // Subtle divider line between headline and handle
   ctx.strokeStyle = 'rgba(17, 17, 17, 0.25)';
   ctx.lineWidth = 5;
   ctx.beginPath();
@@ -1868,7 +2283,6 @@ function createPromoBannerTexture() {
   ctx.lineTo(w * 0.78, h * 0.56);
   ctx.stroke();
 
-  // Line 2 — bold, clearly readable @ladlagames handle!
   ctx.fillStyle = '#111111';
   ctx.font = '900 112px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
   ctx.fillText(PROMO_BANNER.line2, w / 2, h * 0.74, w - 140);
@@ -1879,15 +2293,14 @@ function createPromoBannerTexture() {
   return tex;
 }
 
-function buildPromoBanner() {
+function buildPromoBanner(cfg) {
   const bx = 0;
   const bz = -138;
-  const groundY = getTerrainHeight(bx, bz);
+  const baseY = cfg.id === 'island' ? 0 : getTerrainHeight(bx, bz, cfg.id);
 
-  // Big crisp billboard matching 2048x640 aspect ratio (3.2:1)
   const bannerW = 112;
   const bannerH = 35;
-  const boardCenterY = groundY + 21.5;
+  const boardCenterY = baseY + 21.5;
 
   const group = new THREE.Group();
   group.position.set(bx, 0, bz);
@@ -1909,32 +2322,28 @@ function buildPromoBanner() {
   board.receiveShadow = true;
   group.add(board);
 
-  // Sturdy steel support legs anchored cleanly into the hillside
   const postMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.72, flatShading: true });
-  const postGeo = new THREE.BoxGeometry(2.1, boardCenterY + 8, 2.1);
+  const postH = cfg.id === 'island' ? boardCenterY + 14 : boardCenterY + 8;
+  const postGeo = new THREE.BoxGeometry(2.1, postH, 2.1);
   for (const px of [-40, 0, 40]) {
     const post = new THREE.Mesh(postGeo, postMat);
-    post.position.set(px, (boardCenterY - 2) / 2, -1.4);
+    post.position.set(px, cfg.id === 'island' ? (boardCenterY - 8) / 2 : (boardCenterY - 2) / 2, -1.4);
     post.castShadow = true;
     post.receiveShadow = true;
     group.add(post);
   }
 
-  scene.add(group);
+  worldGroup.add(group);
 }
 
-buildPromoBanner();
-
-// Fluffy Low-Poly Drifting Clouds
-const clouds = [];
-
-function buildClouds() {
+function buildClouds(cfg) {
+  clouds = [];
   const mat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
+    color: cfg.cloudColor,
     roughness: 0.95,
     flatShading: true,
     transparent: true,
-    opacity: 0.94,
+    opacity: cfg.cloudOp,
   });
 
   for (let i = 0; i < 20; i++) {
@@ -1951,12 +2360,46 @@ function buildClouds() {
     const cy = 148 + hash2(i * 6.3, 1.7) * 78;
     const cz = (hash2(i * 8.9, 5.2) - 0.5) * 980;
     g.position.set(cx, cy, cz);
-    scene.add(g);
+    worldGroup.add(g);
     clouds.push({ group: g, speedScale: 0.8 + (i % 5) * 0.14 });
   }
 }
 
-buildClouds();
+function buildMapWorld(mapId) {
+  const safeId = VALID_MAP_IDS.has(mapId) ? mapId : 'valley';
+  currentMapId = safeId;
+  currentMap = MAPS[safeId];
+  saveSelectedMap(safeId);
+
+  disposeGroup(worldGroup);
+  windsocks = [];
+  clouds = [];
+  flareBulbs = [];
+  targetPulseRing = null;
+  waterMesh = null;
+  waterBaseY = null;
+
+  applySkyAndLighting(currentMap);
+  buildTerrain(currentMap);
+  buildRunwayAndTarget(currentMap);
+  createWindsock(-32, 46, currentMap);
+  createWindsock(32, -46, currentMap);
+  buildScenery(currentMap);
+  buildPromoBanner(currentMap);
+  buildClouds(currentMap);
+
+  // Sync active UI buttons across boarding pass & quick map picker
+  mapPills.forEach((btn) => {
+    const active = btn.dataset.map === safeId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  mapCards.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.map === safeId);
+  });
+}
+
+buildMapWorld(currentMapId);
 
 /* ============================================================
    Paraglider Model (Elliptical Ram-Air Canopy + Lines + Pilot)
@@ -2301,35 +2744,36 @@ touchdownPin.add(pinRing);
 touchdownPin.visible = false;
 scene.add(touchdownPin);
 
-function spawnLandingBurst(x, y, z, intensity) {
+function spawnLandingBurst(x, y, z, intensity, isWater = false) {
   landingRing.visible = true;
   landingRing.position.set(x, y + 0.14, z);
   landingRing.scale.set(0.5, 0.5, 0.5);
-  landingRing.material.opacity = 0.85;
+  landingRing.material.color.set(isWater ? '#e0faff' : '#ffffff');
+  landingRing.material.opacity = 0.9;
 
-  const count = Math.round(10 + intensity * 16);
-  const puffGeo = new THREE.DodecahedronGeometry(0.35 + intensity * 0.25, 0);
+  const count = Math.round((isWater ? 18 : 10) + intensity * 16);
+  const puffGeo = new THREE.DodecahedronGeometry((isWater ? 0.42 : 0.35) + intensity * 0.25, 0);
   const puffMat = new THREE.MeshStandardMaterial({
-    color: '#e5e7eb',
-    roughness: 1,
+    color: isWater ? '#bdf6ff' : currentMapId === 'desert' ? '#e7b97d' : '#e5e7eb',
+    roughness: isWater ? 0.4 : 1,
     flatShading: true,
     transparent: true,
-    opacity: 0.8,
+    opacity: isWater ? 0.9 : 0.8,
   });
 
   for (let i = 0; i < count; i++) {
     const mesh = new THREE.Mesh(puffGeo, puffMat.clone());
     const ang = (i / count) * Math.PI * 2 + Math.random() * 0.3;
-    const spd = (1.8 + Math.random() * 3.8) * (0.6 + intensity * 0.9);
+    const spd = (1.8 + Math.random() * 4.2) * (0.65 + intensity * 0.95);
     mesh.position.set(x, y + 0.35, z);
     dustGroup.add(mesh);
     dustParticles.push({
       mesh,
       vx: Math.cos(ang) * spd,
-      vy: 1.4 + Math.random() * 3.2 * (0.5 + intensity * 0.7),
+      vy: (isWater ? 3.2 : 1.4) + Math.random() * (isWater ? 5.2 : 3.2) * (0.5 + intensity * 0.7),
       vz: Math.sin(ang) * spd,
       life: 0,
-      maxLife: 0.7 + Math.random() * 0.65,
+      maxLife: (isWater ? 0.85 : 0.7) + Math.random() * 0.65,
     });
   }
 }
@@ -2355,6 +2799,8 @@ const state = {
   airspeed: TRIM_SPEED,
   vy: -TRIM_SINK,
   groundSpeed: TRIM_SPEED,
+  baseWindX: 2.0,
+  baseWindZ: 0.0,
   windX: 2.0,
   windZ: 0.0,
   windSpeed: 2.0,
@@ -2373,14 +2819,16 @@ const state = {
 };
 
 function randomizeWind() {
-  // Mostly gentle crosswind with small headwind/tailwind variation so the pad is always reachable
+  const w = currentMap.wind;
   const side = Math.random() < 0.5 ? -1 : 1;
-  const cross = side * (1.0 + Math.random() * 3.2); // 1.0 .. 4.2 m/s crosswind
-  const headTail = (Math.random() - 0.5) * 3.0;    // -1.5 .. +1.5 m/s along runway
+  const cross = side * (w.crossMin + Math.random() * (w.crossMax - w.crossMin));
+  const headTail = (Math.random() - 0.5) * 2 * w.headRange;
+  state.baseWindX = cross;
+  state.baseWindZ = headTail;
   state.windX = cross;
   state.windZ = headTail;
   state.windSpeed = Math.hypot(cross, headTail);
-  state.windAngle = Math.atan2(cross, -headTail); // direction wind travels toward
+  state.windAngle = Math.atan2(cross, -headTail);
 }
 
 function resetFlight(toMode = 'flying') {
@@ -2493,10 +2941,17 @@ window.addEventListener('keydown', (e) => {
   // Ignore game shortcuts while typing pilot name
   const isTyping = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
 
-  if (e.code === 'Escape' && !lbOverlay.classList.contains('hidden')) {
-    e.preventDefault();
-    closeLeaderboard();
-    return;
+  if (e.code === 'Escape') {
+    if (!mapPickerOverlay.classList.contains('hidden')) {
+      e.preventDefault();
+      closeMapPicker();
+      return;
+    }
+    if (!lbOverlay.classList.contains('hidden')) {
+      e.preventDefault();
+      closeLeaderboard();
+      return;
+    }
   }
 
   if (isTyping) return;
@@ -2506,12 +2961,18 @@ window.addEventListener('keydown', (e) => {
   }
   audio.unlock();
 
+  if (e.code === 'KeyM' && lbOverlay.classList.contains('hidden')) {
+    if (mapPickerOverlay.classList.contains('hidden')) openMapPicker();
+    else closeMapPicker();
+    return;
+  }
+
   if (e.code === 'KeyL' && lbOverlay.classList.contains('hidden')) {
     openLeaderboard();
     return;
   }
 
-  if (!lbOverlay.classList.contains('hidden')) return;
+  if (!lbOverlay.classList.contains('hidden') || !mapPickerOverlay.classList.contains('hidden')) return;
 
   if (e.code === 'Space' || e.code === 'Enter') {
     if (state.mode === 'title') {
@@ -2664,6 +3125,42 @@ btnChangeName.addEventListener('click', () => {
   }, 40);
 });
 
+// Map Selector & Quick Map Picker
+function openMapPicker() {
+  mapPickerOverlay.classList.remove('hidden');
+}
+
+function closeMapPicker() {
+  mapPickerOverlay.classList.add('hidden');
+}
+
+function switchMap(mapId) {
+  if (!VALID_MAP_IDS.has(mapId)) return;
+  const changed = mapId !== currentMapId;
+  if (changed) {
+    buildMapWorld(mapId);
+    randomizeWind();
+    if (state.mode === 'flying' || state.mode === 'landed') {
+      resetFlight('flying');
+    } else {
+      updateHud();
+    }
+  }
+  closeMapPicker();
+}
+
+btnMapHud.addEventListener('click', openMapPicker);
+btnMapClose.addEventListener('click', closeMapPicker);
+mapPickerOverlay.addEventListener('click', (e) => {
+  if (e.target === mapPickerOverlay) closeMapPicker();
+});
+mapPills.forEach((btn) => {
+  btn.addEventListener('click', () => switchMap(btn.dataset.map));
+});
+mapCards.forEach((btn) => {
+  btn.addEventListener('click', () => switchMap(btn.dataset.map));
+});
+
 /* ============================================================
    Scoring & Landing Resolution
    ============================================================ */
@@ -2727,42 +3224,55 @@ function computeScore(distance, sinkSpeed) {
   return { accuracy, modifier, modLabel, total, rating, ratingClass, isHardCrash };
 }
 
-function handleTouchdown(terrainH) {
+function handleTouchdown(terrainH, isWaterSplash = false) {
   const landX = state.x;
   const landZ = state.z;
+  const surfaceY = isWaterSplash ? WATER_LEVEL : terrainH;
   const distance = Math.hypot(landX - TARGET_X, landZ - TARGET_Z);
   const sinkSpeed = Math.abs(state.vy);
   const gSpeed = state.groundSpeed;
 
-  // Snap feet neatly onto terrain
-  state.y = terrainH + PILOT_FEET_OFFSET;
+  // Snap feet neatly onto terrain or water surface
+  state.y = surfaceY + PILOT_FEET_OFFSET;
   state.mode = 'landed';
   state.landedTimer = 0;
 
-  const scoring = computeScore(distance, sinkSpeed);
-  const isNewBest = scoring.total > bestScore;
+  const scoring = isWaterSplash
+    ? {
+        accuracy: 0,
+        modifier: 0,
+        modLabel: 'Water splash',
+        total: 0,
+        rating: 'SPLASH!',
+        ratingClass: 'rating-splash',
+        isHardCrash: false,
+      }
+    : computeScore(distance, sinkSpeed);
+
+  const isNewBest = !isWaterSplash && scoring.total > bestScore;
   if (isNewBest) {
     bestScore = scoring.total;
     saveBestScore(bestScore);
     updateBestDisplay();
   }
 
-  // Record score to leaderboard (lowest tries wins ties!)
+  // Record score to single global Firebase leaderboard (lowest tries wins ties!)
   const rankPromise = leaderboard.submitScore(scoring.total, distance, sinkSpeed, Math.max(1, totalTries));
 
-  state.lastLanding = { landX, landY: terrainH, landZ, distance, sinkSpeed, gSpeed, scoring };
+  state.lastLanding = { landX, landY: surfaceY, landZ, distance, sinkSpeed, gSpeed, scoring, isWaterSplash };
 
   // Impact juice
-  const impactIntensity = clamp((sinkSpeed - 1.5) / 8.0, 0.15, 1.0);
-  spawnLandingBurst(landX, terrainH, landZ, impactIntensity);
-  touchdownPin.position.set(landX, terrainH + 0.04, landZ);
-  touchdownPin.visible = true;
-  if (sinkSpeed > 5.2) {
-    state.shakeTimer = 0.45;
-    state.shakeStrength = clamp((sinkSpeed - 4.5) * 0.14, 0.25, 0.95);
+  const impactIntensity = clamp((sinkSpeed - 1.5) / 8.0, 0.2, 1.0);
+  spawnLandingBurst(landX, surfaceY, landZ, impactIntensity, isWaterSplash);
+  touchdownPin.position.set(landX, surfaceY + 0.08, landZ);
+  touchdownPin.visible = !isWaterSplash;
+  if (sinkSpeed > 5.2 || isWaterSplash) {
+    state.shakeTimer = isWaterSplash ? 0.32 : 0.45;
+    state.shakeStrength = isWaterSplash ? 0.32 : clamp((sinkSpeed - 4.5) * 0.14, 0.25, 0.95);
   }
 
-  audio.playLanding(scoring.total, scoring.isHardCrash);
+  if (isWaterSplash) audio.playSplash();
+  else audio.playLanding(scoring.total, scoring.isHardCrash);
   audio.updateWind(0, false, false);
 
   // Hide flight HUD & touch controls
@@ -2789,10 +3299,12 @@ function handleTouchdown(terrainH) {
     }
   });
 
-  if (scoring.accuracy > 0) {
-    resultBreakdown.textContent = `Accuracy ${scoring.accuracy} · ${scoring.modLabel}`;
+  if (isWaterSplash) {
+    resultBreakdown.textContent = `${currentMap.name} · Landed in ocean (0 pts)`;
+  } else if (scoring.accuracy > 0) {
+    resultBreakdown.textContent = `${currentMap.name} · Accuracy ${scoring.accuracy} · ${scoring.modLabel}`;
   } else {
-    resultBreakdown.textContent = `Outside ${TARGET_RADIUS} m target zone · ${scoring.modLabel}`;
+    resultBreakdown.textContent = `${currentMap.name} · Outside ${TARGET_RADIUS} m target zone`;
   }
 
   resultScore.textContent = '0';
@@ -2870,8 +3382,9 @@ function updatePhysics(dt) {
   // Induced sink penalty when banking steeply (load factor 1/cos(bank))
   const turnSink = (1 / Math.max(0.55, Math.cos(state.bank)) - 1) * 4.2;
 
-  // Ground cushion effect within 4.2m of terrain
-  const terrainHere = getTerrainHeight(state.x, state.z);
+  // Ground cushion effect within 4.2m of terrain or water surface
+  const rawTerrainHere = getTerrainHeight(state.x, state.z);
+  const terrainHere = currentMap.hasWater ? Math.max(WATER_LEVEL, rawTerrainHere) : rawTerrainHere;
   const altAGL = Math.max(0, state.y - PILOT_FEET_OFFSET - terrainHere);
   const groundEffect = (1 - smoothstep(0, 4.2, altAGL)) * 0.65;
 
@@ -2901,11 +3414,13 @@ function updatePhysics(dt) {
   // Update audio wind rush
   audio.updateWind(state.airspeed, pitchInput < 0, true);
 
-  // Touchdown detection
+  // Touchdown detection (including water splash on Ocean Island!)
   const newTerrainH = getTerrainHeight(state.x, state.z);
+  const effectiveSurface = currentMap.hasWater ? Math.max(WATER_LEVEL, newTerrainH) : newTerrainH;
   const feetY = state.y - PILOT_FEET_OFFSET;
-  if (feetY <= newTerrainH) {
-    handleTouchdown(newTerrainH);
+  if (feetY <= effectiveSurface) {
+    const isWaterSplash = currentMap.hasWater && newTerrainH < WATER_LEVEL;
+    handleTouchdown(effectiveSurface, isWaterSplash);
     return;
   }
 
@@ -2962,8 +3477,9 @@ function updateGliderMesh(dt) {
     glider.armPivots.right.rotation.x = damp(glider.armPivots.right.rotation.x, 0.85, 4, dt);
   }
 
-  // Ground shadow directly beneath pilot
-  const groundY = getTerrainHeight(state.x, state.z);
+  // Ground shadow directly beneath pilot (sits cleanly on water surface on Island!)
+  const rawGroundY = getTerrainHeight(state.x, state.z);
+  const groundY = currentMap.hasWater ? Math.max(WATER_LEVEL, rawGroundY) : rawGroundY;
   const altAGL = Math.max(0, state.y - PILOT_FEET_OFFSET - groundY);
   glider.groundShadow.position.set(state.x, groundY + 0.08, state.z);
   const shadowScale = lerp(2.2, 6.6, smoothstep(0, 95, altAGL));
@@ -3073,6 +3589,37 @@ function updateCamera(dt) {
 
 function updateEnvironment(dt) {
   const t = state.time;
+
+  // Live map-specific wind gusts (Desert & Snow gust smoothly!)
+  const gustAmp = currentMap.wind.gustAmp || 0;
+  if (gustAmp > 0) {
+    const gustX = Math.sin(t * 0.65) * gustAmp * 0.6 + Math.sin(t * 1.42) * gustAmp * 0.4;
+    const gustZ = Math.cos(t * 0.52) * gustAmp * 0.25;
+    state.windX = state.baseWindX + gustX;
+    state.windZ = state.baseWindZ + gustZ;
+    state.windSpeed = Math.hypot(state.windX, state.windZ);
+    state.windAngle = Math.atan2(state.windX, -state.windZ);
+  }
+
+  // Subtle animated turquoise waves on Ocean Island
+  if (waterMesh && waterBaseY) {
+    waterMesh.position.y = WATER_LEVEL + Math.sin(t * 1.2) * 0.08;
+    const wPos = waterMesh.geometry.attributes.position;
+    if (Math.floor(t * 12) % 2 === 0) {
+      for (let i = 0; i < wPos.count; i += 2) {
+        wPos.setY(i, waterBaseY[i] + Math.sin(t * 1.8 + i * 0.35) * 0.12);
+      }
+      wPos.needsUpdate = true;
+    }
+  }
+
+  // Subtle glowing flicker on Sunset Desert runway flares
+  if (flareBulbs.length) {
+    flareBulbs.forEach((b, i) => {
+      const s = 0.88 + Math.sin(t * 11 + i * 1.7) * 0.16;
+      b.scale.setScalar(s);
+    });
+  }
 
   // Drift clouds smoothly with the live wind
   for (const c of clouds) {
@@ -3198,7 +3745,8 @@ function animate(now) {
   lastFrame = now;
   state.time += dt;
 
-  if (state.mode === 'flying') {
+  const modalOpen = !lbOverlay.classList.contains('hidden') || !mapPickerOverlay.classList.contains('hidden');
+  if (state.mode === 'flying' && !modalOpen) {
     updatePhysics(dt);
   }
   updateGliderMesh(dt);

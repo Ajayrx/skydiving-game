@@ -95,7 +95,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -219,8 +219,8 @@ body {
 
 .icon-btn {
   pointer-events: auto;
-  width: 35px;
-  height: 35px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: 1px solid var(--glass-border);
   background: var(--glass-bg);
@@ -410,14 +410,14 @@ kbd {
   color: #0f172a;
   box-shadow: 0 26px 64px rgba(15, 23, 42, 0.36);
   animation: cardPop 260ms cubic-bezier(0.22, 1, 0.36, 1);
-  /* True transparent punched side notches aligned right at the tear-off line (212px from top) */
+  /* True transparent punched side notches aligned right at the tear-off line (258px from top) */
   -webkit-mask-image:
-    radial-gradient(circle 12px at 0 212px, transparent 12px, #000 12.5px),
-    radial-gradient(circle 12px at 100% 212px, transparent 12px, #000 12.5px);
+    radial-gradient(circle 12px at 0 258px, transparent 12px, #000 12.5px),
+    radial-gradient(circle 12px at 100% 258px, transparent 12px, #000 12.5px);
   -webkit-mask-composite: destination-in;
   mask-image:
-    radial-gradient(circle 12px at 0 212px, transparent 12px, #000 12.5px),
-    radial-gradient(circle 12px at 100% 212px, transparent 12px, #000 12.5px);
+    radial-gradient(circle 12px at 0 258px, transparent 12px, #000 12.5px),
+    radial-gradient(circle 12px at 100% 258px, transparent 12px, #000 12.5px);
   mask-composite: intersect;
 }
 
@@ -495,13 +495,63 @@ kbd {
 }
 
 .pass-body {
-  height: 142px;
-  padding: 16px 20px 12px;
+  height: 188px;
+  padding: 15px 18px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   background: #fffdf7;
 }
+
+/* Compact 4-Map Selector Strip on Boarding Pass */
+.map-selector-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid #ece8dd;
+}
+
+.map-pill {
+  border: 1.5px solid #dfd9c8;
+  background: #f5f1e6;
+  color: #334155;
+  border-radius: 9px;
+  padding: 6px 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 90ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.map-pill:active {
+  transform: scale(0.95);
+}
+
+.map-pill.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #fbbf24;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.22);
+}
+
+.map-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.map-dot-valley { background: #22c55e; }
+.map-dot-desert { background: #f59e0b; }
+.map-dot-snow   { background: #38bdf8; }
+.map-dot-island { background: #14b8a6; }
 
 .pass-route {
   display: flex;
@@ -1184,6 +1234,111 @@ kbd {
   height: 18px;
 }
 
+/* Water splash rating badge */
+.rating-splash {
+  background: #cffafe;
+  color: #0e7490;
+}
+
+/* ==================== Quick Map Picker Modal ==================== */
+.overlay-map-picker {
+  z-index: 35;
+  background: rgba(8, 12, 18, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: fadeIn 160ms ease-out;
+}
+
+.map-picker-card {
+  width: 100%;
+  max-width: 400px;
+  background: #131822;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 4px solid var(--amber);
+  border-radius: 18px;
+  padding: 18px 16px 16px;
+  color: #f8fafc;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55);
+  animation: cardPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.map-picker-eyebrow {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--amber);
+}
+
+.map-picker-head h3 {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  margin-top: 2px;
+}
+
+.map-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.map-card {
+  text-align: left;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 10px 10px 11px;
+  color: #f8fafc;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: transform 100ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.map-card:active {
+  transform: scale(0.97);
+}
+
+.map-card.active {
+  border-color: var(--amber);
+  background: rgba(245, 183, 0, 0.14);
+}
+
+.map-card-swatch {
+  width: 100%;
+  height: 36px;
+  border-radius: 7px;
+  margin-bottom: 5px;
+}
+
+.swatch-valley { background: linear-gradient(180deg, #56a8ee 0%, #c8e6fb 52%, #6ab44e 52%, #4a8f3a 100%); }
+.swatch-desert { background: linear-gradient(180deg, #623564 0%, #f2a45c 54%, #dfa155 54%, #b97535 100%); }
+.swatch-snow   { background: linear-gradient(180deg, #2b6cb0 0%, #dff0fb 52%, #f1f5f9 52%, #94a3b8 100%); }
+.swatch-island { background: linear-gradient(180deg, #2492d9 0%, #b8f1fa 50%, #14b8a6 50%, #f2d398 76%, #e2be76 100%); }
+
+.map-card-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.map-card-meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
 /* Amber Split-Flap Flight Status Counters */
 .lb-agg-stats {
   display: grid;
@@ -1268,7 +1423,23 @@ kbd {
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 0;
+  padding: 4px 2px 4px 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.lb-list::-webkit-scrollbar {
+  width: 6px;
+}
+.lb-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.lb-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+.lb-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.36);
 }
 
 /* Mobile (<= 640px): clean 2-line stacked row so long names NEVER get clipped! */
